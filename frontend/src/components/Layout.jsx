@@ -104,6 +104,7 @@ export default function Layout() {
   const secoes = pode.coordenador
     ? [{ titulo: "Minha área", itens: [
         { para: "/movimentacoes", rotulo: "Movimentações", icone: "movimentacoes" },
+        { para: "/ativos", rotulo: "Meus ativos", icone: "cadastros" },
         { para: "/colaboradores", rotulo: "Minha equipe", icone: "colaboradores" },
         { para: "/pendencias", rotulo: "Pendências", icone: "pendencias" },
         { para: "/ocorrencias", rotulo: "Ocorrências", icone: "ocorrencias" },
@@ -122,6 +123,7 @@ export default function Layout() {
         { titulo: "Cadastros", itens: [
           { para: "/colaboradores", rotulo: "Colaboradores", icone: "colaboradores" },
           { para: "/cadastros", rotulo: "Ativos e listas", icone: "cadastros" },
+          { para: "/ativos", rotulo: "Ativos por coordenador", icone: "cadastros" },
           ...(pode.admin ? [{ para: "/usuarios", rotulo: "Usuários e acessos", icone: "usuarios" }] : []),
         ] },
       ];

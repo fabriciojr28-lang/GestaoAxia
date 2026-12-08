@@ -1,7 +1,8 @@
 """Atualiza os cadastros de colaboradores pelas planilhas, sem apagar nada do sistema.
 
     EFETIVO SST BV*.xlsx                   -> dados pessoais e funcionais (e-mail, telefone, CPF, função, obra...)
-    Faturamento Movimentacao Mensal*.xlsx  -> aba FECHAMENTO MENSAL: tipo de veículo e hospedagem de cada um
+    Faturamento Movimentacao Mensal*.xlsx  -> aba FECHAMENTO MENSAL: tipo de veículo e hospedagem de cada um;
+                                              aba MOVIMENTAÇÃO: obra, folga, férias, transferências (histórico)
 
 Regras:
 - célula vazia nunca apaga dado do sistema; valor diferente na planilha substitui (e aparece no relatório);
@@ -16,7 +17,9 @@ Uso (dentro de backend/):
 """
 import argparse
 import sys
+from collections import Counter
 from datetime import date
+from io import BytesIO
 from pathlib import Path
 
 from openpyxl import load_workbook
@@ -26,7 +29,7 @@ from sqlalchemy.orm import Session
 from . import models as m
 from .db import SessionLocal, criar_tabelas
 from .importar_ativos import APELIDOS
-from .importar import Resolvedor, _achar, _codigo, _data, _linhas, _tipo_engenharia, _txt
+from .importar import ORIGEM, TIPO_MOV, Resolvedor, _achar, _codigo, _data, _linhas, _tipo_engenharia, _txt
 from .pendencias import atualizar_pendencias
 from .texto import chave_busca, limpar_nome
 
@@ -118,6 +121,7 @@ def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
     r = _resolvedor(db, avisos)
     vistos: set[int] = set()
     novos, mudancas, conferir = [], [], []
+    programadas: list[tuple] = []  # férias das colunas FÉRIAS (INÍCIO/FIM)
     for x in linhas:
         nome = limpar_nome(x["COLABORADORES"])
         c = _achar_colab(r, nome)
@@ -139,6 +143,7 @@ def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
         }
         coord = _achar_coord(r, x.get("COORD TEC"), avisos)
         ativo = _achar_ativo(r, x.get("IDENTIFICACAO DO ATIVO"), avisos)
+        ferias = (_data(x.get("FERIAS INICIO")), _data(x.get("FERIAS FIM")), x["_linha"], nome)
 
         if c is None:
             c = m.Colaborador(nome=nome, chave=chave_busca(nome), coordenador=coord, ativo_atual=ativo,
@@ -147,9 +152,11 @@ def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
             db.add(c)
             r.colabs[c.chave] = c
             vistos.add(id(c))
+            programadas.append((c, *ferias))
             novos.append(f"{nome} — {coord.nome if coord else 'sem coordenador'}, {ativo.nome if ativo else 'sem obra'}")
             continue
         vistos.add(id(c))
+        programadas.append((c, *ferias))
 
         alteracoes = []
         for campo, valor in plan.items():
@@ -180,6 +187,24 @@ def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
                             f"na planilha {ativo.nome}")
     db.flush()
 
+    n_ferias = 0
+    for c, inicio, fim, linha, nome in programadas:
+        if not inicio and not fim:
+            continue
+        if not inicio or not fim or fim < inicio:
+            avisos.append(f"Linha {linha}: férias de {nome} com datas inválidas "
+                          f"({_fmt(inicio)} a {_fmt(fim)}) — não lançadas.")
+            continue
+        ja = db.scalar(select(m.Movimentacao.id).where(m.Movimentacao.colaborador_id == c.id,
+                                                       m.Movimentacao.tipo == "FERIAS",
+                                                       m.Movimentacao.data_inicio == inicio))
+        if ja is None:
+            db.add(m.Movimentacao(colaborador=c, tipo="FERIAS", data_inicio=inicio, data_fim=fim,
+                                  coordenador_id=c.coordenador_id, observacoes="Férias do EFETIVO"))
+            mudancas.append(f"{c.nome} — férias lançadas: {_fmt(inicio)} a {_fmt(fim)}")
+            n_ferias += 1
+    db.flush()
+
     fora = sorted(c.nome for c in {id(v): v for v in r.colabs.values()}.values()
                   if id(c) not in vistos and c.situacao != "DESMOBILIZADO")
     pend = atualizar_pendencias(db)
@@ -187,6 +212,7 @@ def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
         f"Linhas no EFETIVO: {len(linhas)}",
         f"Colaboradores novos: {len(novos)}",
         f"Colaboradores com dados atualizados: {len({t.split(' — ')[0] for t in mudancas})}",
+        f"Férias lançadas como movimentação: {n_ferias}",
         f"Diferenças de equipe/obra para conferir: {len(conferir)}",
         f"Mobilizados no sistema que não estão no EFETIVO (mantidos): {len(fora)}",
         f"Pendências: {pend['novas']} nova(s), {pend['reabertas']} reaberta(s), {pend['resolvidas']} resolvida(s)",
@@ -251,6 +277,100 @@ def sincronizar_veiculos(db: Session, arquivo) -> list[str]:
             + ["", "Pontos para conferir:"] + (avisos or ["nenhum"]))
 
 
+def sincronizar_movimentacoes(db: Session, arquivo) -> list[str]:
+    """Aplica a aba MOVIMENTAÇÃO(FATURAMENTO): obra, folga, férias, transferências... (sem commit).
+
+    Cada linha é casada por colaborador + tipo + data de início: o que já existe não é duplicado;
+    as importadas antes têm fim, obra e observação atualizados; as lançadas no sistema não são tocadas.
+    Não muda a situação atual do colaborador (é histórico); nada é apagado.
+    """
+    criar_tabelas()
+    avisos: list[str] = []
+    wb = load_workbook(arquivo, data_only=True, read_only=True)
+    aba = next((ws for ws in wb.worksheets if chave_busca(ws.title).startswith("MOVIMENTACAO")), None)
+    if aba is None:
+        raise ValueError("Aba 'MOVIMENTAÇÃO(FATURAMENTO)' não encontrada na planilha.")
+    linhas = list(_linhas(aba, 1, "COLABORADOR"))
+    wb.close()
+
+    r = _resolvedor(db, avisos)
+    existentes: dict[tuple, m.Movimentacao] = {}
+    for mv in db.scalars(select(m.Movimentacao)):
+        existentes.setdefault((mv.colaborador_id, mv.tipo, mv.data_inicio), mv)
+    fechados = set(db.scalars(select(m.MesFechado.mes)))
+
+    novas, atualizadas, iguais, sem_cadastro = Counter(), 0, 0, []
+    for x in linhas:
+        nome = limpar_nome(x["COLABORADOR"])
+        c = _achar_colab(r, nome)
+        if c is None:
+            sem_cadastro.append(f"Linha {x['_linha']}: {nome}")
+            continue
+        tipo = TIPO_MOV.get(chave_busca(x.get("SITUACAO MOVIMENTACAO")))
+        if not tipo:
+            avisos.append(f"Linha {x['_linha']} ({c.nome}): situação "
+                          f"'{_txt(x.get('SITUACAO MOVIMENTACAO'))}' desconhecida — ignorada.")
+            continue
+        inicio, fim = _data(x.get("DATA INICIO")), _data(x.get("DATA FIM"))
+        obs = _txt(x.get("OBSERVACOES"))
+        notas = []  # mesmo texto da carga inicial (app.importar), para reimportar sem mudar nada
+        if not inicio:
+            if not fim:
+                avisos.append(f"Linha {x['_linha']} ({c.nome}): sem datas — ignorada.")
+                continue
+            inicio = fim
+            notas.append("data início ausente na planilha (usada a data fim)")
+        if fim and fim < inicio:
+            avisos.append(f"Linha {x['_linha']} ({c.nome}): fim {_fmt(fim)} antes do início {_fmt(inicio)} — fim removido.")
+            notas.append(f"data fim original {fim:%d/%m/%Y} anterior ao início")
+            fim = None
+        if notas:
+            obs = f"{obs} {ORIGEM} {'; '.join(notas)} — conferir.".strip()
+        ativo = _achar_ativo(r, x.get("ATIVO OBRA"), avisos)
+        coord = _achar_coord(r, x.get("COORDENADOR RESPONSAVEL"), avisos)
+
+        mv = existentes.get((c.id, tipo, inicio))
+        if mv is None:
+            mv = m.Movimentacao(colaborador=c, tipo=tipo, ativo=ativo, coordenador=coord,
+                                data_inicio=inicio, data_fim=fim, observacoes=obs)
+            db.add(mv)
+            existentes[(c.id, tipo, inicio)] = mv
+            novas[m.TIPOS_MOVIMENTACAO[tipo]] += 1
+            if inicio.replace(day=1) in fechados:
+                avisos.append(f"Linha {x['_linha']} ({c.nome}): {m.TIPOS_MOVIMENTACAO[tipo]} de {_fmt(inicio)} "
+                              "entrou em mês já fechado — o fechamento daquele mês não foi recalculado.")
+            continue
+        if mv.criado_por_id is not None:  # lançada no sistema: o sistema manda
+            iguais += 1
+            continue
+        mudou = False
+        for campo, valor in (("data_fim", fim), ("ativo", ativo), ("coordenador", coord), ("observacoes", obs)):
+            if valor not in (None, "") and getattr(mv, campo) != valor:
+                setattr(mv, campo, valor)
+                mudou = True
+        atualizadas += mudou
+        iguais += not mudou
+    db.flush()
+
+    resumo = [
+        f"Linhas na aba MOVIMENTAÇÃO: {len(linhas)}",
+        f"Movimentações novas: {sum(novas.values())}"
+        + (f" ({', '.join(f'{k} {q}' for k, q in novas.most_common())})" if novas else ""),
+        f"Movimentações atualizadas: {atualizadas}",
+        f"Já existentes sem mudança: {iguais}",
+        f"Nomes sem cadastro no sistema (importe antes o EFETIVO): {len(sem_cadastro)}",
+    ]
+    return (resumo + ["", "Sem cadastro:"] + (sem_cadastro or ["nenhum"])
+            + ["", "Pontos para conferir:"] + (list(dict.fromkeys(avisos)) or ["nenhum"]))
+
+
+def sincronizar_faturamento(db: Session, arquivo) -> list[str]:
+    """Planilha de faturamento inteira: veículo/hospedagem (FECHAMENTO MENSAL) e movimentações."""
+    dados = arquivo.read_bytes() if isinstance(arquivo, Path) else arquivo.read()
+    return (["VEÍCULO E HOSPEDAGEM (aba FECHAMENTO MENSAL)"] + sincronizar_veiculos(db, BytesIO(dados))
+            + ["", "MOVIMENTAÇÕES (aba MOVIMENTAÇÃO)"] + sincronizar_movimentacoes(db, BytesIO(dados)))
+
+
 def main():
     parser = argparse.ArgumentParser(description="Atualiza colaboradores pelo EFETIVO e veículo/hospedagem pelo Faturamento")
     parser.add_argument("--pasta", default="..", help="pasta onde estão as planilhas")
@@ -259,7 +379,7 @@ def main():
     pasta = Path(args.pasta)
     sys.stdout.reconfigure(encoding="utf-8")
     with SessionLocal() as db:
-        for prefixo, funcao in ((PLANILHA_EFETIVO, sincronizar_efetivo), (PLANILHA_FATURAMENTO, sincronizar_veiculos)):
+        for prefixo, funcao in ((PLANILHA_EFETIVO, sincronizar_efetivo), (PLANILHA_FATURAMENTO, sincronizar_faturamento)):
             arquivo = _achar(pasta, prefixo)
             print(f"===== {arquivo.name}")
             print("\n".join(funcao(db, arquivo)))

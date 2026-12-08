@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { api } from "../api";
+import { PainelImportacao } from "../components/Importar";
 import {
   Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados,
 } from "../components/ui";
@@ -261,6 +262,11 @@ export default function Movimentacoes() {
       </header>
 
       <Transferencias versao={versaoTransf} aoMudar={() => { recarregar(); colabs.recarregar(); }} />
+      {pode.editar && (
+        <PainelImportacao tipo="faturamento" caminho="/importacoes/faturamento" titulo="Importar movimentações pela planilha de Faturamento"
+          descricao="Planilha Faturamento Movimentação Mensal, aba MOVIMENTAÇÃO: obra, folga, férias, transferências, afastamentos e desmobilizações. O que já existe não é duplicado e o que foi lançado no sistema não é alterado. Também atualiza veículo e hospedagem (aba FECHAMENTO MENSAL)."
+          aoConcluir={() => { recarregar(); colabs.recarregar(); }} />
+      )}
 
       <div className="filtros">
         <Campo rotulo="Mês">

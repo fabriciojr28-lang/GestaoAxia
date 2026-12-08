@@ -97,16 +97,19 @@ Casa cada linha com o registro existente (ativo + data + atividade), atualiza do
 inclui os novos e exclui os que saíram da planilha — exceto os criados/editados no sistema. Na VPS:
 `docker exec gestaoaxia python -m app.importar_pro --pasta /dados --gravar`.
 
-### Atualizar colaboradores pelo EFETIVO e veículo/hospedagem pelo Faturamento
+### Atualizar colaboradores, veículo/hospedagem e movimentações (EFETIVO e Faturamento)
 
 Na tela **Colaboradores** (admin/editor) há dois campos de importação:
 
 - **EFETIVO SST BV** — nome, CPF, matrícula, função, e-mails, telefones, cidade, admissão/demissão e
-  situação. Cadastra quem é novo; célula vazia não apaga dado; quem não está na planilha é mantido.
+  situação, além das férias programadas (colunas Férias início/fim viram movimentação). Cadastra quem é novo; célula vazia não apaga dado; quem não está na planilha é mantido.
   Coordenador e obra só são preenchidos quando estão vazios (a equipe é controlada pelas movimentações e
   transferências) — diferenças aparecem no relatório para conferir. Nunca cria ativo nem coordenador.
-- **Faturamento Movimentação Mensal**, aba **FECHAMENTO MENSAL** — tipo de veículo (V0–V4) e hospedagem
-  (H0–H2) de cada colaborador, corrigidos também no fechamento dos meses ainda abertos.
+- **Faturamento Movimentação Mensal** (também na tela **Movimentações**) — aba **FECHAMENTO MENSAL**: tipo
+  de veículo (V0–V4) e hospedagem (H0–H2), corrigidos também no fechamento dos meses abertos; aba
+  **MOVIMENTAÇÃO**: histórico de obra, folga, férias, transferências, afastamentos e desmobilizações.
+  Cada linha casa por colaborador + tipo + data de início: nada é duplicado, as lançadas no sistema não
+  são alteradas e nada é apagado. Não muda a situação atual do colaborador (é histórico).
 
 Pela linha de comando (as duas de uma vez):
 

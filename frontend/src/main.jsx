@@ -8,6 +8,7 @@ import Cadastros from "./pages/Cadastros";
 import Colaboradores from "./pages/Colaboradores";
 import Fechamento from "./pages/Fechamento";
 import Login from "./pages/Login";
+import MeusAtivos from "./pages/MeusAtivos";
 import Movimentacoes from "./pages/Movimentacoes";
 import Ocorrencias from "./pages/Ocorrencias";
 import Painel from "./pages/Painel";
@@ -26,6 +27,7 @@ function Rotas() {
       <Route element={<Layout />}>
         <Route index element={interno(<Painel />)} />
         <Route path="movimentacoes" element={<Movimentacoes />} />
+        <Route path="ativos" element={<MeusAtivos />} />
         <Route path="colaboradores" element={<Colaboradores />} />
         <Route path="pendencias" element={<Pendencias />} />
         <Route path="fechamento" element={interno(<Fechamento />)} />

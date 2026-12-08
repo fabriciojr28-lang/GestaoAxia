@@ -165,10 +165,10 @@ export default function Colaboradores() {
       {pode.editar && (
         <div className="grade-2 importacoes">
           <PainelImportacao tipo="efetivo" caminho="/importacoes/efetivo" titulo="Atualizar cadastros pelo EFETIVO"
-            descricao="Planilha EFETIVO SST BV: nome, CPF, matrícula, função, e-mails, telefones, cidade, admissão/demissão e situação. Cadastra quem é novo; célula vazia não apaga dado. Equipe e obra só são preenchidas se estiverem vazias."
+            descricao="Planilha EFETIVO SST BV: nome, CPF, matrícula, função, e-mails, telefones, cidade, admissão/demissão, situação e férias programadas. Cadastra quem é novo; célula vazia não apaga dado. Equipe e obra só são preenchidas se estiverem vazias."
             aoConcluir={() => { recarregar(); recarregarListas(); }} />
-          <PainelImportacao tipo="veiculos" caminho="/importacoes/veiculos" titulo="Atualizar veículo e hospedagem pelo Faturamento"
-            descricao="Planilha Faturamento Movimentação Mensal, aba FECHAMENTO MENSAL: tipo de veículo (V0–V4) e hospedagem (H0–H2) de cada colaborador, também no fechamento dos meses abertos."
+          <PainelImportacao tipo="faturamento" caminho="/importacoes/faturamento" titulo="Atualizar pelo Faturamento"
+            descricao="Planilha Faturamento Movimentação Mensal. Aba FECHAMENTO MENSAL: veículo (V0–V4) e hospedagem (H0–H2) de cada colaborador. Aba MOVIMENTAÇÃO: histórico de obra, folga, férias, transferências e afastamentos, sem duplicar o que já existe."
             aoConcluir={recarregar} />
         </div>
       )}

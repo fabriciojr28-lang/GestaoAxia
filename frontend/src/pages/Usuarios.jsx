@@ -57,22 +57,43 @@ function FormUsuario({ inicial, aoSalvar, aoFechar }) {
 }
 
 export default function Usuarios() {
-  const { opcoes, usuario } = useApp();
+  const { opcoes, usuario, listas } = useApp();
   const { dados, erro, carregando, recarregar } = useDados("/usuarios");
   const [editando, setEditando] = useState(null);
+  const comLogin = new Set((dados || []).filter((u) => u.perfil === "coordenador").map((u) => u.coordenador_id));
+  const semLogin = dados ? listas.coordenadores.filter((c) => c.em_atividade && !comLogin.has(c.id)) : [];
+  const criarLogin = (c) => setEditando({
+    email: (c.email || "").split(/[,;]/)[0].trim(), nome: c.nome, perfil: "coordenador",
+    coordenador_id: String(c.id), senha: "", ativo: true,
+  });
 
   return (
     <section>
       <header className="pagina-topo">
         <div>
           <h1>Usuários e acessos</h1>
-          <p className="subtitulo">Cada pessoa entra com o próprio e-mail. Coordenadores acessam só as movimentações da equipe.</p>
+          <p className="subtitulo">Cada pessoa entra com o próprio e-mail. Coordenadores acessam só os próprios ativos, equipe, pendências e movimentações.</p>
         </div>
         <button className="botao botao-primario" onClick={() => setEditando({ email: "", nome: "", perfil: "coordenador", coordenador_id: "", senha: "", ativo: true })}>
           + Novo usuário
         </button>
       </header>
       <Erro>{erro}</Erro>
+      {semLogin.length > 0 && (
+        <div className="cartao sem-login">
+          <h2>Coordenadores ainda sem login</h2>
+          <p className="suave">Ao entrar, cada um vê só os próprios ativos, a equipe, as pendências, as movimentações e as ocorrências.</p>
+          <ul>
+            {semLogin.map((c) => (
+              <li key={c.id}>
+                <span className="forte">{c.nome}</span>
+                {c.email ? <span className="suave">{c.email}</span> : <span className="suave">sem e-mail no cadastro</span>}
+                <button className="botao botao-pequeno" onClick={() => criarLogin(c)}>Criar login</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {carregando && !dados ? <Carregando /> : !dados?.length ? <Vazio>Nenhum usuário.</Vazio> : (
         <div className="tabela-caixa">
           <table className="tabela">

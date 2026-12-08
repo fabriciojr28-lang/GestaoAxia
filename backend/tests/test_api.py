@@ -179,3 +179,27 @@ def test_config_js_publica_endereco_da_api(client):
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("application/javascript")
     assert r.text.strip() == 'window.GESTAOAXIA_API = "";'
+
+
+def test_coordenador_ve_so_os_proprios_ativos(client, admin):
+    from conftest import entrar
+    a = client.post("/api/coordenadores", json={"nome": "Coordenador A"}, headers=admin).json()
+    b = client.post("/api/coordenadores", json={"nome": "Coordenador B"}, headers=admin).json()
+    obra_a = client.post("/api/ativos", json={"nome": "SE Alfa", "coordenador_id": a["id"]}, headers=admin).json()
+    client.post("/api/ativos", json={"nome": "SE Beta", "coordenador_id": b["id"]}, headers=admin)
+    client.post("/api/colaboradores", json={"nome": "Tecnico Um", "coordenador_id": a["id"],
+                                            "ativo_atual_id": obra_a["id"]}, headers=admin)
+    r = client.post("/api/usuarios", json={"email": "a@teste.com", "nome": "Coordenador A", "perfil": "coordenador",
+                                           "coordenador_id": a["id"], "senha": "senha-coord-123"}, headers=admin)
+    assert r.status_code == 201, r.text
+    coord = entrar(client, "a@teste.com", "senha-coord-123")
+
+    meus = client.get("/api/ativos/meus", headers=coord).json()
+    assert [x["nome"] for x in meus] == ["SE ALFA"] and meus[0]["colaboradores"] == 1
+    # o parâmetro não deixa o coordenador espiar outra equipe
+    assert [x["nome"] for x in client.get("/api/ativos/meus", params={"coordenador_id": b["id"]},
+                                          headers=coord).json()] == ["SE ALFA"]
+    # a equipe interna escolhe o coordenador
+    assert [x["nome"] for x in client.get("/api/ativos/meus", params={"coordenador_id": b["id"]},
+                                          headers=admin).json()] == ["SE BETA"]
+    assert client.get("/api/ativos/meus", headers=admin).json() == []

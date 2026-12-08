@@ -69,6 +69,27 @@ def listar_ativos(_=Depends(usuario_atual), db: Session = Depends(get_db)):
     return db.scalars(select(m.Ativo).order_by(m.Ativo.nome)).all()
 
 
+@router.get("/ativos/meus")
+def meus_ativos(coordenador_id: int | None = None, u: m.Usuario = Depends(usuario_atual),
+                db: Session = Depends(get_db)):
+    """Ativos de um coordenador com o efetivo mobilizado e as pendências abertas de cada um.
+    O login de coordenador vê sempre só os próprios; a equipe interna escolhe o coordenador."""
+    alvo = u.coordenador_id if u.eh_coordenador else coordenador_id
+    if not alvo:
+        return []
+    equipe = dict(db.execute(
+        select(m.Colaborador.ativo_atual_id, func.count())
+        .where(m.Colaborador.coordenador_id == alvo, m.Colaborador.situacao != "DESMOBILIZADO")
+        .group_by(m.Colaborador.ativo_atual_id)).all())
+    abertas = dict(db.execute(
+        select(m.Pendencia.ativo_id, func.count())
+        .where(m.Pendencia.coordenador_id == alvo, m.Pendencia.status == "ABERTA")
+        .group_by(m.Pendencia.ativo_id)).all())
+    ativos = db.scalars(select(m.Ativo).where(m.Ativo.coordenador_id == alvo).order_by(m.Ativo.nome)).all()
+    return [{**AtivoOut.model_validate(a).model_dump(mode="json"),
+             "colaboradores": equipe.get(a.id, 0), "pendencias_abertas": abertas.get(a.id, 0)} for a in ativos]
+
+
 CAMPOS_TEXTO_ATIVO = ("codigo", "construtora", "gestor_axia", "telefone_gestor_axia",
                       "gestor_fiscalizacao", "telefone_fiscalizacao", "tecnico_sst")
 CAMPOS_ATIVO_MESCLA = ("numero", "tipo_engenharia", "uf", "municipio", "coordenador_id", "codigo", "tipo_ativo",

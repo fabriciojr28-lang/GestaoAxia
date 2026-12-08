@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/importacoes", tags=["importações"])
 TAMANHO_MAXIMO = 20 * 1024 * 1024
 
 
-TIPOS = {"ativos", "pro", "ocorrencias", "efetivo", "veiculos"}
+TIPOS = {"ativos", "pro", "ocorrencias", "efetivo", "faturamento"}
 
 
 def registrar(db: Session, tipo: str, nome: str, usuario: m.Usuario, relatorio: list[str]):
@@ -85,8 +85,8 @@ def importar_efetivo_planilha(arquivo: UploadFile = File(...), u=Depends(pode_ed
     return _aplicar(db, arquivo, importar_colaboradores.sincronizar_efetivo, "planilha EFETIVO SST BV", "efetivo", u)
 
 
-@router.post("/veiculos")
-def importar_veiculos_planilha(arquivo: UploadFile = File(...), u=Depends(pode_editar), db: Session = Depends(get_db)):
-    """Planilha Faturamento Movimentação Mensal (aba FECHAMENTO MENSAL): veículo e hospedagem."""
-    return _aplicar(db, arquivo, importar_colaboradores.sincronizar_veiculos,
-                    "planilha Faturamento Movimentação Mensal (aba FECHAMENTO MENSAL)", "veiculos", u)
+@router.post("/faturamento")
+def importar_faturamento_planilha(arquivo: UploadFile = File(...), u=Depends(pode_editar), db: Session = Depends(get_db)):
+    """Planilha Faturamento Movimentação Mensal: veículo/hospedagem (FECHAMENTO MENSAL) e movimentações."""
+    return _aplicar(db, arquivo, importar_colaboradores.sincronizar_faturamento,
+                    "planilha Faturamento Movimentação Mensal", "faturamento", u)

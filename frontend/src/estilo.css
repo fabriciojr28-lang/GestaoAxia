@@ -505,3 +505,14 @@ button.viz-linha:hover, button.viz-linha:focus-visible { background: var(--super
 .importacoes .importacao { margin-bottom: 0; display: flex; flex-direction: column; }
 .importacoes .importacao-area { margin-top: auto; }
 .importacoes .importacao-topo { margin-bottom: 14px; }
+
+/* Usuários: coordenadores ainda sem login */
+.sem-login { margin-bottom: 18px; }
+.sem-login h2 { font-size: 15px; margin: 0 0 4px; }
+.sem-login ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.sem-login li { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--borda); }
+.sem-login li .forte { flex: 1 1 220px; }
+.sem-login li .botao { margin-left: auto; }
+
+/* Meus ativos */
+.meus-ativos .indicadores { margin-bottom: 18px; }
