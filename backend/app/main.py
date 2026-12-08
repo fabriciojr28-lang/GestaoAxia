@@ -17,7 +17,7 @@ from .db import SessionLocal, criar_tabelas
 from . import pendencias
 from .routers import auth, cadastros, fechamento, movimentacoes, painel, pro
 from .routers import pendencias as rotas_pendencias
-from .routers import ocorrencias, transferencias
+from .routers import importacoes, ocorrencias, transferencias
 from .security import gerar_hash
 
 
@@ -77,7 +77,7 @@ async def erro_validacao(_: Request, exc: RequestValidationError):
 
 for r in (auth.router, cadastros.router, movimentacoes.router, fechamento.router, pro.router, painel.router,
           rotas_pendencias.router, transferencias.router,
-          ocorrencias.router):
+          ocorrencias.router, importacoes.router):
     app.include_router(r)
 
 
@@ -106,4 +106,5 @@ if cfg.frontend_dist:
         arquivo = (dist / caminho).resolve()
         if caminho and arquivo.is_file() and dist.resolve() in arquivo.parents:
             return FileResponse(arquivo)
-        return FileResponse(dist / "index.html")
+        # o index.html aponta para os assets da versão atual: o navegador precisa sempre revalidá-lo
+        return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})

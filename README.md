@@ -67,7 +67,8 @@ e lista no final tudo que precisa de conferência (datas invertidas, nomes abrev
 
 A aba **Matriz** de `Gestao Ativos.xlsx` é a fonte do cadastro de obras/ativos (código AX, tipo, situação
 da obra e TST, efetivo, construtora, gestores, engenheiro/técnico SST e datas). Pode ser rodado quantas
-vezes quiser, sem apagar movimentações:
+vezes quiser, sem apagar movimentações. Pela tela (admin/editor): campo **Atualizar ativos pela planilha** na aba
+**Ativos e cadastros > Ativos / obras** (arraste o arquivo; fica registrado quem atualizou e quando). Ou pela linha de comando:
 
 ```bash
 cd backend
@@ -83,7 +84,8 @@ O `app.importar` completo também aplica a Matriz no final, se a planilha estive
 
 ### Atualizar os registros de PRO pela planilha
 
-Com a versão nova de `Controle Evidencias PRO*.xlsx` na pasta (vale a mais recente):
+Pela tela (admin/editor): campo **Atualizar PRO pela planilha** em **Evidências do PRO**. Ou pela linha de comando, com a
+versão nova de `Controle Evidencias PRO*.xlsx` na pasta (vale a mais recente):
 
 ```bash
 cd backend
@@ -94,6 +96,25 @@ python -m app.importar_pro --pasta .. --gravar  # aplica
 Casa cada linha com o registro existente (ativo + data + atividade), atualiza documentos e textos,
 inclui os novos e exclui os que saíram da planilha — exceto os criados/editados no sistema. Na VPS:
 `docker exec gestaoaxia python -m app.importar_pro --pasta /dados --gravar`.
+
+### Atualizar colaboradores pelo EFETIVO e veículo/hospedagem pelo Faturamento
+
+Na tela **Colaboradores** (admin/editor) há dois campos de importação:
+
+- **EFETIVO SST BV** — nome, CPF, matrícula, função, e-mails, telefones, cidade, admissão/demissão e
+  situação. Cadastra quem é novo; célula vazia não apaga dado; quem não está na planilha é mantido.
+  Coordenador e obra só são preenchidos quando estão vazios (a equipe é controlada pelas movimentações e
+  transferências) — diferenças aparecem no relatório para conferir. Nunca cria ativo nem coordenador.
+- **Faturamento Movimentação Mensal**, aba **FECHAMENTO MENSAL** — tipo de veículo (V0–V4) e hospedagem
+  (H0–H2) de cada colaborador, corrigidos também no fechamento dos meses ainda abertos.
+
+Pela linha de comando (as duas de uma vez):
+
+```bash
+cd backend
+python -m app.importar_colaboradores --pasta ..           # simula
+python -m app.importar_colaboradores --pasta .. --gravar  # aplica
+```
 
 ## Painel de ocorrências
 

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { api } from "../api";
+import { PainelImportacao } from "../components/Importar";
 import { Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados } from "../components/ui";
 import { useApp } from "../contexto";
 import { dataBR } from "../util";
@@ -262,7 +263,7 @@ function ListaSimples({ caminho, titulo, extras = [], novo, aoMudar }) {
 }
 
 export default function Cadastros() {
-  const { recarregarListas } = useApp();
+  const { recarregarListas, pode } = useApp();
   const [aba, setAba] = useState("ativos");
   return (
     <section>
@@ -277,6 +278,11 @@ export default function Cadastros() {
         <button className={aba === "coord" ? "ativa" : ""} onClick={() => setAba("coord")}>Coordenadores técnicos</button>
         <button className={aba === "contr" ? "ativa" : ""} onClick={() => setAba("contr")}>Contratadas</button>
       </div>
+      {aba === "ativos" && pode.editar && (
+        <PainelImportacao tipo="ativos" caminho="/importacoes/ativos" titulo="Atualizar ativos pela planilha Gestão de Ativos"
+          descricao="Aba Matriz. Inclui obras novas, atualiza situação, datas, gestores e equipe SST e mescla nomes duplicados. Célula vazia não apaga dado; nenhuma movimentação é perdida."
+          aoConcluir={recarregarListas} />
+      )}
       {aba === "ativos" && <Ativos />}
       {aba === "coord" && (
         <ListaSimples caminho="/coordenadores" titulo="coordenador" novo={{ nome: "", apelido: "", email: "", em_atividade: true }} aoMudar={recarregarListas}

@@ -73,3 +73,26 @@ def test_api_salva_campos_da_matriz(client, admin):
     assert (a["codigo"], a["tipo_ativo"], a["tecnico_sst"]) == ("AX-100", "SE", "JOAO SILVA")
     assert client.post("/api/ativos", json={"nome": "SE X", "situacao_obra": "QUALQUER"},
                        headers=admin).status_code == 422
+
+
+def test_importa_matriz_pela_tela(client, admin, tmp_path):
+    arquivo = _planilha(tmp_path, [_linha("A-01", "SE Alagoinhas")])
+    with open(arquivo, "rb") as f:
+        r = client.post("/api/importacoes/ativos", headers=admin,
+                        files={"arquivo": ("Gestao Ativos.xlsx", f, "application/octet-stream")})
+    assert r.status_code == 200, r.text
+    assert any("Ativos novos: 1" in linha for linha in r.json()["relatorio"])
+    assert [a["nome"] for a in client.get("/api/ativos", headers=admin).json()] == ["SE ALAGOINHAS"]
+
+    # planilha errada não grava nada e explica o motivo
+    errado = tmp_path / "outra.xlsx"
+    Workbook().save(errado)
+    with open(errado, "rb") as f:
+        r = client.post("/api/importacoes/ativos", headers=admin, files={"arquivo": ("outra.xlsx", f)})
+    assert r.status_code == 422 and "Matriz" in r.json()["detail"]
+    r = client.post("/api/importacoes/pro", headers=admin, files={"arquivo": ("x.csv", b"a;b")})
+    assert r.status_code == 422
+    # a última importação fica registrada (quem/quando/arquivo)
+    ultima = client.get("/api/importacoes/ultima", params={"tipo": "ativos"}, headers=admin).json()
+    assert ultima["arquivo"] == "Gestao Ativos.xlsx" and ultima["usuario"] and ultima["importado_em"]
+    assert client.get("/api/importacoes/ultima", params={"tipo": "pro"}, headers=admin).json() is None

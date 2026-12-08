@@ -51,7 +51,7 @@ def base(u=Depends(usuario_atual), db: Session = Depends(get_db)):
 
 
 @router.post("/importar")
-def importar_planilha(arquivo: UploadFile = File(...), _=Depends(pode_editar), db: Session = Depends(get_db)):
+def importar_planilha(arquivo: UploadFile = File(...), u=Depends(pode_editar), db: Session = Depends(get_db)):
     nome = arquivo.filename or "planilha.xlsx"
     if not nome.lower().endswith(".xlsx"):
         raise HTTPException(422, "Envie o export em Excel (.xlsx).")
@@ -65,5 +65,7 @@ def importar_planilha(arquivo: UploadFile = File(...), _=Depends(pode_editar), d
     except Exception:
         db.rollback()
         raise HTTPException(422, "Não foi possível ler a planilha. Confira se é o export de ocorrências em .xlsx.")
+    from .importacoes import registrar
+    registrar(db, "ocorrencias", nome, u, relatorio)
     db.commit()
     return {"relatorio": relatorio}

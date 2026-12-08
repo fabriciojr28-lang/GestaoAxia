@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { PainelImportacao } from "../components/Importar";
 import { Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados } from "../components/ui";
 import { useApp } from "../contexto";
 import { dataBR, hojeISO, pct } from "../util";
@@ -110,6 +111,12 @@ export default function Pro() {
         </div>
         {pode.editar && <button className="botao botao-primario" onClick={() => setEditando({ ...NOVO })}>+ Novo registro</button>}
       </header>
+
+      {pode.editar && (
+        <PainelImportacao tipo="pro" caminho="/importacoes/pro" titulo="Atualizar PRO pela planilha Controle Evidências PRO"
+          descricao="Aba Controle PRO. Atualiza documentos e textos, inclui registros novos e remove os que saíram da planilha (exceto os criados ou editados no sistema). As pendências são recalculadas."
+          aoConcluir={recarregar} />
+      )}
 
       <div className="filtros">
         <Campo rotulo="Atividade"><input type="search" placeholder="Buscar…" value={filtros.q} onChange={(e) => muda("q")(e.target.value)} /></Campo>

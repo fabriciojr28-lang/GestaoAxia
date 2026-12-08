@@ -1,0 +1,275 @@
+"""Atualiza os cadastros de colaboradores pelas planilhas, sem apagar nada do sistema.
+
+    EFETIVO SST BV*.xlsx                   -> dados pessoais e funcionais (e-mail, telefone, CPF, função, obra...)
+    Faturamento Movimentacao Mensal*.xlsx  -> aba FECHAMENTO MENSAL: tipo de veículo e hospedagem de cada um
+
+Regras:
+- célula vazia nunca apaga dado do sistema; valor diferente na planilha substitui (e aparece no relatório);
+- colaborador novo no EFETIVO é cadastrado; quem não está na planilha é mantido;
+- coordenador e obra atual só são preenchidos quando estão vazios: a equipe é controlada pelas
+  movimentações e transferências do sistema, então diferenças só aparecem no relatório para conferir;
+- veículo e hospedagem também são corrigidos no fechamento dos meses ainda abertos.
+
+Uso (dentro de backend/):
+    python -m app.importar_colaboradores --pasta ..           # simula e mostra o que mudaria
+    python -m app.importar_colaboradores --pasta .. --gravar  # aplica
+"""
+import argparse
+import sys
+from datetime import date
+from pathlib import Path
+
+from openpyxl import load_workbook
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import models as m
+from .db import SessionLocal, criar_tabelas
+from .importar_ativos import APELIDOS
+from .importar import Resolvedor, _achar, _codigo, _data, _linhas, _tipo_engenharia, _txt
+from .pendencias import atualizar_pendencias
+from .texto import chave_busca, limpar_nome
+
+PLANILHA_EFETIVO = "EFETIVO SST BV"
+PLANILHA_FATURAMENTO = "Faturamento Movimentacao Mensal"
+
+ROTULOS = {
+    "cpf": "CPF", "matricula": "matrícula", "funcao": "função", "tipo_engenharia": "engenharia",
+    "data_admissao": "admissão", "data_demissao": "demissão", "uf_origem": "estado", "cidade_origem": "cidade",
+    "telefone_corporativo": "tel. corporativo", "telefone_pessoal": "tel. pessoal",
+    "email_corporativo": "e-mail corporativo", "email_pessoal": "e-mail pessoal",
+    "situacao": "situação", "veiculo": "veículo", "hospedagem": "hospedagem",
+}
+
+
+def _fmt(v) -> str:
+    if isinstance(v, date):
+        return f"{v:%d/%m/%Y}"
+    return str(v) if v not in (None, "") else "(vazio)"
+
+
+def _aba(wb, coluna: str, nome: str | None = None):
+    """A aba pelo nome ou, sem nome, a primeira cuja linha 1 tem a coluna pedida."""
+    for ws in wb.worksheets:
+        if nome and chave_busca(ws.title) == chave_busca(nome):
+            return ws
+        if not nome:
+            cab = next(ws.iter_rows(min_row=1, max_row=1, values_only=True), ())
+            if any(chave_busca(v) == coluna for v in cab if v):
+                return ws
+    raise ValueError(f"Aba '{nome}' não encontrada na planilha." if nome
+                     else f"Nenhuma aba com a coluna '{coluna}' — confira se é a planilha certa.")
+
+
+def _resolvedor(db: Session, avisos: list[str]) -> Resolvedor:
+    r = Resolvedor(db, avisos)
+    for c in db.scalars(select(m.Coordenador)):
+        r.coord[c.chave] = c
+        if c.apelido:
+            r.coord.setdefault(chave_busca(c.apelido), c)
+    for a in db.scalars(select(m.Ativo)):
+        r.ativos[a.chave] = a
+    for c in db.scalars(select(m.Colaborador)):
+        r.colabs[c.chave] = c
+    return r
+
+
+def _achar_coord(r: Resolvedor, nome, avisos: list[str]) -> m.Coordenador | None:
+    """Só procura: coordenador novo se cadastra na tela, nunca por grafia diferente na planilha."""
+    chave = chave_busca(nome)
+    if not chave:
+        return None
+    c = r._casar(chave, r.coord)
+    if c is None:
+        avisos.append(f"Coordenador '{limpar_nome(nome)}' não encontrado no sistema — não preenchido.")
+    return c
+
+
+def _achar_ativo(r: Resolvedor, nome, avisos: list[str]) -> m.Ativo | None:
+    """Só procura (com as grafias conhecidas); nunca cria ativo — a fonte dos ativos é a Gestão de Ativos."""
+    chave = chave_busca(nome)
+    if not chave:
+        return None
+    chave = chave_busca(APELIDOS.get(chave, chave))
+    if chave in r.ativos:
+        return r.ativos[chave]
+    sem_se = chave.removeprefix("SE ")
+    candidatos = {id(a): a for k, a in r.ativos.items()
+                  if k.removeprefix("SE ") == sem_se or k.endswith(" " + chave)}  # 'LT 230KV' ~ 'LT 03 - LT 230KV'
+    if len(candidatos) == 1:
+        return next(iter(candidatos.values()))
+    avisos.append(f"Obra '{limpar_nome(nome)}' não encontrada nos ativos do sistema — não preenchida.")
+    return None
+
+
+def _achar_colab(r: Resolvedor, nome) -> m.Colaborador | None:
+    chave = chave_busca(nome)
+    return r._casar(chave, r.colabs) if chave else None
+
+
+def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
+    """Aplica o EFETIVO nos cadastros (sem commit) e devolve o relatório."""
+    criar_tabelas()
+    avisos: list[str] = []
+    wb = load_workbook(arquivo, data_only=True, read_only=True)
+    linhas = list(_linhas(_aba(wb, "COLABORADORES"), 1, "COLABORADORES"))
+    wb.close()
+
+    r = _resolvedor(db, avisos)
+    vistos: set[int] = set()
+    novos, mudancas, conferir = [], [], []
+    for x in linhas:
+        nome = limpar_nome(x["COLABORADORES"])
+        c = _achar_colab(r, nome)
+        if c is not None and id(c) in vistos:
+            avisos.append(f"Linha {x['_linha']}: '{nome}' repetido na planilha — mantida a primeira linha.")
+            continue
+
+        status = chave_busca(x.get("STATUS"))
+        plan = {
+            "cpf": _txt(x.get("CPF")), "matricula": _txt(x.get("MATRICULA")),
+            "funcao": limpar_nome(x.get("FUNCAO")), "tipo_engenharia": _tipo_engenharia(x.get("TIPO DE ENGENHARIA")),
+            "data_admissao": _data(x.get("DATA DE ADMISSAO")), "data_demissao": _data(x.get("DATA DE DEMISSAO")),
+            "uf_origem": limpar_nome(x.get("ESTADO REGIAO NORDESTE")),
+            "cidade_origem": limpar_nome(x.get("CIDADE DE ORIGEM RESIDENCIA")),
+            "telefone_corporativo": _txt(x.get("TELEFONE CORPORATIVO")),
+            "telefone_pessoal": _txt(x.get("TELEFONE PESSOAL")),
+            "email_corporativo": _txt(x.get("E MAIL CORPORATIVO")).lower(),
+            "email_pessoal": _txt(x.get("E MAIL PESSOAL")).lower(),
+        }
+        coord = _achar_coord(r, x.get("COORD TEC"), avisos)
+        ativo = _achar_ativo(r, x.get("IDENTIFICACAO DO ATIVO"), avisos)
+
+        if c is None:
+            c = m.Colaborador(nome=nome, chave=chave_busca(nome), coordenador=coord, ativo_atual=ativo,
+                              situacao="DESMOBILIZADO" if status == "DESMOBILIZADO" else "MOBILIZADO",
+                              **{k: v for k, v in plan.items() if v not in (None, "")})
+            db.add(c)
+            r.colabs[c.chave] = c
+            vistos.add(id(c))
+            novos.append(f"{nome} — {coord.nome if coord else 'sem coordenador'}, {ativo.nome if ativo else 'sem obra'}")
+            continue
+        vistos.add(id(c))
+
+        alteracoes = []
+        for campo, valor in plan.items():
+            if valor not in (None, "") and getattr(c, campo) != valor:
+                alteracoes.append(f"{ROTULOS[campo]}: {_fmt(getattr(c, campo))} → {_fmt(valor)}")
+                setattr(c, campo, valor)
+        if status == "DESMOBILIZADO" and c.situacao != "DESMOBILIZADO":
+            alteracoes.append(f"situação: {m.SITUACOES_COLABORADOR.get(c.situacao, c.situacao)} → Desmobilizado")
+            c.situacao = "DESMOBILIZADO"
+        elif status == "MOBILIZADO" and c.situacao == "DESMOBILIZADO":
+            alteracoes.append("situação: Desmobilizado → Mobilizado")
+            c.situacao = "MOBILIZADO"
+        if alteracoes:
+            mudancas.append(f"{c.nome} — " + "; ".join(alteracoes))
+
+        # equipe e obra: o sistema manda (movimentações/transferências); a planilha só completa o que falta
+        if coord and c.coordenador_id is None:
+            c.coordenador = coord
+            mudancas.append(f"{c.nome} — coordenador preenchido: {coord.nome}")
+        elif coord and c.coordenador_id != coord.id:
+            conferir.append(f"{c.nome}: coordenador no sistema {c.coordenador.nome if c.coordenador else '-'}, "
+                            f"na planilha {coord.nome}")
+        if ativo and c.ativo_atual_id is None:
+            c.ativo_atual = ativo
+            mudancas.append(f"{c.nome} — obra preenchida: {ativo.nome}")
+        elif ativo and c.ativo_atual_id != ativo.id:
+            conferir.append(f"{c.nome}: obra no sistema {c.ativo_atual.nome if c.ativo_atual else '-'}, "
+                            f"na planilha {ativo.nome}")
+    db.flush()
+
+    fora = sorted(c.nome for c in {id(v): v for v in r.colabs.values()}.values()
+                  if id(c) not in vistos and c.situacao != "DESMOBILIZADO")
+    pend = atualizar_pendencias(db)
+    resumo = [
+        f"Linhas no EFETIVO: {len(linhas)}",
+        f"Colaboradores novos: {len(novos)}",
+        f"Colaboradores com dados atualizados: {len({t.split(' — ')[0] for t in mudancas})}",
+        f"Diferenças de equipe/obra para conferir: {len(conferir)}",
+        f"Mobilizados no sistema que não estão no EFETIVO (mantidos): {len(fora)}",
+        f"Pendências: {pend['novas']} nova(s), {pend['reabertas']} reaberta(s), {pend['resolvidas']} resolvida(s)",
+    ]
+    return (resumo + ["", "Novos:"] + (novos or ["nenhum"])
+            + ["", "Mudanças:"] + (mudancas or ["nenhuma"])
+            + ["", "Equipe/obra diferente do sistema (não alterado — use movimentação ou transferência):"]
+            + (conferir or ["nenhuma"])
+            + ["", "Mobilizados no sistema que não estão no EFETIVO:"] + (fora or ["nenhum"])
+            + ["", "Pontos para conferir:"] + (list(dict.fromkeys(avisos)) or ["nenhum"]))
+
+
+def sincronizar_veiculos(db: Session, arquivo) -> list[str]:
+    """Aplica veículo e hospedagem da aba FECHAMENTO MENSAL (sem commit) e devolve o relatório."""
+    criar_tabelas()
+    avisos: list[str] = []
+    wb = load_workbook(arquivo, data_only=True, read_only=True)
+    linhas = list(_linhas(_aba(wb, "PROFISSIONAL", "FECHAMENTO MENSAL"), 1, "PROFISSIONAL"))
+    wb.close()
+
+    r = _resolvedor(db, avisos)
+    fechados = set(db.scalars(select(m.MesFechado.mes)))
+    abertos = [f for f in db.scalars(select(m.FechamentoMensal)) if f.mes not in fechados]
+    por_colab: dict[int, list[m.FechamentoMensal]] = {}
+    for f in abertos:
+        por_colab.setdefault(f.colaborador_id, []).append(f)
+
+    mudancas, sem_cadastro, sem_valor = [], [], 0
+    for x in linhas:
+        nome = limpar_nome(x["PROFISSIONAL"])
+        c = _achar_colab(r, nome)
+        if c is None:
+            sem_cadastro.append(f"Linha {x['_linha']}: {nome}")
+            continue
+        veiculo, hosp = _codigo(x.get("TIPO DE VEICULO"), m.VEICULOS), _codigo(x.get("HOSPEDAGEM"), m.HOSPEDAGENS)
+        if not veiculo and not hosp:
+            sem_valor += 1
+            continue
+        alteracoes = []
+        for campo, valor, opcoes in (("veiculo", veiculo, m.VEICULOS), ("hospedagem", hosp, m.HOSPEDAGENS)):
+            if valor and getattr(c, campo) != valor:
+                alteracoes.append(f"{ROTULOS[campo]}: {opcoes.get(getattr(c, campo), '(vazio)')} → {opcoes[valor]}")
+                setattr(c, campo, valor)
+            for f in por_colab.get(c.id, []):
+                if valor and getattr(f, campo) != valor:
+                    setattr(f, campo, valor)
+        if alteracoes:
+            mudancas.append(f"{c.nome} — " + "; ".join(alteracoes))
+    db.flush()
+
+    sem_tipo = sorted(c.nome for c in {id(v): v for v in r.colabs.values()}.values()
+                      if c.situacao != "DESMOBILIZADO" and (not c.veiculo or not c.hospedagem))
+    resumo = [
+        f"Linhas na aba FECHAMENTO MENSAL: {len(linhas)}",
+        f"Colaboradores com veículo/hospedagem atualizados: {len(mudancas)}",
+        f"Linhas sem veículo nem hospedagem na planilha (mantido o do sistema): {sem_valor}",
+        f"Nomes sem cadastro no sistema (importe antes o EFETIVO): {len(sem_cadastro)}",
+    ]
+    return (resumo + ["", "Mudanças:"] + (mudancas or ["nenhuma"])
+            + ["", "Sem cadastro:"] + (sem_cadastro or ["nenhum"])
+            + ["", "Mobilizados ainda sem veículo ou hospedagem no sistema:"] + (sem_tipo or ["nenhum"])
+            + ["", "Pontos para conferir:"] + (avisos or ["nenhum"]))
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Atualiza colaboradores pelo EFETIVO e veículo/hospedagem pelo Faturamento")
+    parser.add_argument("--pasta", default="..", help="pasta onde estão as planilhas")
+    parser.add_argument("--gravar", action="store_true", help="grava no banco (sem isto, só simula)")
+    args = parser.parse_args()
+    pasta = Path(args.pasta)
+    sys.stdout.reconfigure(encoding="utf-8")
+    with SessionLocal() as db:
+        for prefixo, funcao in ((PLANILHA_EFETIVO, sincronizar_efetivo), (PLANILHA_FATURAMENTO, sincronizar_veiculos)):
+            arquivo = _achar(pasta, prefixo)
+            print(f"===== {arquivo.name}")
+            print("\n".join(funcao(db, arquivo)))
+            print()
+        if args.gravar:
+            db.commit()
+        else:
+            db.rollback()
+    print("GRAVADO no banco." if args.gravar else "SIMULAÇÃO — nada foi gravado. Rode com --gravar para aplicar.")
+
+
+if __name__ == "__main__":
+    main()

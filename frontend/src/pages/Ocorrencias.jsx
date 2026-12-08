@@ -1,6 +1,6 @@
-import { Fragment, useMemo, useRef, useState } from "react";
-import { api } from "../api";
-import { Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, useDados } from "../components/ui";
+import { Fragment, useMemo, useState } from "react";
+import Importar from "../components/Importar";
+import { Campo, Carregando, Erro, Etiqueta, Selecao, Vazio, useDados } from "../components/ui";
 import { useApp } from "../contexto";
 import { dataBR, hojeISO, num } from "../util";
 
@@ -139,40 +139,6 @@ function ColunasMensais({ lista, de, ate }) {
   );
 }
 
-function Importar({ aoConcluir }) {
-  const entrada = useRef(null);
-  const [enviando, setEnviando] = useState(false);
-  const [relatorio, setRelatorio] = useState(null);
-  async function enviar(e) {
-    const arquivo = e.target.files?.[0];
-    e.target.value = "";
-    if (!arquivo) return;
-    setEnviando(true);
-    try {
-      const corpo = new FormData();
-      corpo.append("arquivo", arquivo);
-      const r = await api("/ocorrencias/importar", { method: "POST", body: corpo });
-      setRelatorio(r.relatorio);
-      aoConcluir();
-    } catch (err) {
-      avisar(err.message, "erro");
-    } finally {
-      setEnviando(false);
-    }
-  }
-  return (
-    <>
-      <input ref={entrada} type="file" accept=".xlsx" hidden onChange={enviar} />
-      <button className="botao botao-primario" disabled={enviando} onClick={() => entrada.current?.click()}>
-        {enviando ? "Importando…" : "Importar planilha"}
-      </button>
-      <Modal titulo="Planilha importada" aberto={Boolean(relatorio)} aoFechar={() => setRelatorio(null)} largura={560}>
-        <pre className="relatorio">{relatorio?.join("\n")}</pre>
-      </Modal>
-    </>
-  );
-}
-
 const PERIODOS = { "12m": "Últimos 12 meses", ano: "Este ano", "24m": "Últimos 24 meses", tudo: "Todo o histórico", livre: "Escolher datas" };
 
 function inicioDoPeriodo(periodo) {
@@ -234,7 +200,7 @@ export default function Ocorrencias() {
             {base.dados?.arquivo && <> Base: <strong>{base.dados.arquivo}</strong>, importada em {new Date(base.dados.importado_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.</>}
           </p>
         </div>
-        {pode.editar && <Importar aoConcluir={() => { lista.recarregar(); base.recarregar(); }} />}
+        {pode.editar && <Importar caminho="/ocorrencias/importar" aoConcluir={() => { lista.recarregar(); base.recarregar(); }} />}
       </header>
 
       <div className="filtros">

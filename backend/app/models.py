@@ -422,6 +422,21 @@ class Pendencia(Auditoria, Base):
     resolvida_por: Mapped[Usuario | None] = relationship(foreign_keys=[resolvida_por_id])
 
 
+class Importacao(Base):
+    """Histórico das planilhas importadas pela tela (quem, quando, qual arquivo e o relatório)."""
+
+    __tablename__ = "importacoes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(30), index=True)  # ativos | pro | ocorrencias
+    arquivo: Mapped[str] = mapped_column(String(300), default="")
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
+    importado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, index=True)
+    relatorio: Mapped[str] = mapped_column(Text, default="")
+
+    usuario: Mapped["Usuario | None"] = relationship()
+
+
 class EnvioEmail(Base):
     """Histórico dos e-mails de pendências (enviados ou com falha)."""
 

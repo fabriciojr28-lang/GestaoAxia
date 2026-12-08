@@ -485,3 +485,23 @@ button.viz-linha:hover, button.viz-linha:focus-visible { background: var(--super
 .viz-rotulo-inicio { left: 0; }
 .viz-rotulo-fim { right: 0; }
 .indicadores-6 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); }
+
+/* campo de importação de planilhas (Ativos, PRO) */
+.importacao { margin-bottom: 14px; }
+.importacao-topo { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; align-items: flex-start; }
+.importacao-topo h3 { margin: 0 0 4px; }
+.importacao-topo p { margin: 0; max-width: 720px; }
+.importacao-situacao { text-align: right; color: var(--texto-2); line-height: 1.5; }
+.importacao-area {
+  display: block; width: 100%; margin-top: 14px; padding: 22px 16px; border: 2px dashed var(--borda); border-radius: 12px;
+  background: var(--superficie-2); color: var(--texto-2); font: inherit; font-size: 14px; text-align: center; cursor: pointer;
+}
+.importacao-area:hover, .importacao-area:focus-visible, .importacao-area.arrastando { border-color: #257de0; background: #eef5fd; outline: none; }
+.importacao-area:disabled { cursor: progress; opacity: 0.8; }
+.importacao-relatorio { margin-top: 10px; }
+.importacao-relatorio .relatorio { margin-top: 8px; }
+@media (max-width: 720px) { .importacao-situacao { text-align: left; } }
+.importacoes { margin: 0 0 14px; }
+.importacoes .importacao { margin-bottom: 0; display: flex; flex-direction: column; }
+.importacoes .importacao-area { margin-top: auto; }
+.importacoes .importacao-topo { margin-bottom: 14px; }

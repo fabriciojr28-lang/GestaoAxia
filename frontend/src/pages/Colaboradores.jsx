@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { PainelImportacao } from "../components/Importar";
 import {
   Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados,
 } from "../components/ui";
@@ -160,6 +161,17 @@ export default function Colaboradores() {
           <button className="botao botao-primario" onClick={() => setEditando({ ...VAZIO })}>+ Novo colaborador</button>
         )}
       </header>
+
+      {pode.editar && (
+        <div className="grade-2 importacoes">
+          <PainelImportacao tipo="efetivo" caminho="/importacoes/efetivo" titulo="Atualizar cadastros pelo EFETIVO"
+            descricao="Planilha EFETIVO SST BV: nome, CPF, matrícula, função, e-mails, telefones, cidade, admissão/demissão e situação. Cadastra quem é novo; célula vazia não apaga dado. Equipe e obra só são preenchidas se estiverem vazias."
+            aoConcluir={() => { recarregar(); recarregarListas(); }} />
+          <PainelImportacao tipo="veiculos" caminho="/importacoes/veiculos" titulo="Atualizar veículo e hospedagem pelo Faturamento"
+            descricao="Planilha Faturamento Movimentação Mensal, aba FECHAMENTO MENSAL: tipo de veículo (V0–V4) e hospedagem (H0–H2) de cada colaborador, também no fechamento dos meses abertos."
+            aoConcluir={recarregar} />
+        </div>
+      )}
 
       <div className="filtros">
         <Campo rotulo="Buscar">

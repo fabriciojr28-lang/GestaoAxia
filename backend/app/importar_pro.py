@@ -50,7 +50,7 @@ def sincronizar(db: Session, arquivo: Path) -> list[str]:
     wb = load_workbook(arquivo, data_only=True, read_only=True)
     ws = next((w for w in wb.worksheets if chave_busca(w.title) == "CONTROLE PRO"), None)
     if ws is None:
-        raise SystemExit(f"Aba 'Controle PRO' não encontrada em {arquivo.name}")
+        raise ValueError(f"Aba 'Controle PRO' não encontrada na planilha.")
     linha_cab = next(i for i, row in enumerate(ws.iter_rows(max_row=20, values_only=True), start=1)
                      if any(chave_busca(v) == "ATIVIDADE" for v in row if v))
     linhas = list(_linhas(ws, linha_cab, "ATIVO"))
