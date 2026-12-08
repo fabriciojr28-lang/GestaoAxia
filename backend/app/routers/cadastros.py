@@ -43,7 +43,7 @@ def listar_coordenadores(_=Depends(usuario_atual), db: Session = Depends(get_db)
 
 @router.post("/coordenadores", response_model=CoordenadorOut, status_code=201)
 def criar_coordenador(dados: CoordenadorIn, u=Depends(pode_editar), db: Session = Depends(get_db)):
-    obj = m.Coordenador(apelido=dados.apelido.strip().upper(), em_atividade=dados.em_atividade)
+    obj = m.Coordenador(apelido=dados.apelido.strip().upper(), em_atividade=dados.em_atividade, email=dados.email)
     aplicar_nome(obj, dados.nome)
     return salvar(db, obj, u, novo=True)
 
@@ -53,6 +53,7 @@ def atualizar_coordenador(obj_id: int, dados: CoordenadorIn, u=Depends(pode_edit
     obj = _buscar(db, m.Coordenador, obj_id, "Coordenador")
     aplicar_nome(obj, dados.nome)
     obj.apelido, obj.em_atividade = dados.apelido.strip().upper(), dados.em_atividade
+    obj.email = dados.email
     return salvar(db, obj, u, novo=False)
 
 
@@ -68,12 +69,27 @@ def listar_ativos(_=Depends(usuario_atual), db: Session = Depends(get_db)):
     return db.scalars(select(m.Ativo).order_by(m.Ativo.nome)).all()
 
 
+CAMPOS_TEXTO_ATIVO = ("codigo", "construtora", "gestor_axia", "telefone_gestor_axia",
+                      "gestor_fiscalizacao", "telefone_fiscalizacao", "tecnico_sst")
+CAMPOS_ATIVO_MESCLA = ("numero", "tipo_engenharia", "uf", "municipio", "coordenador_id", "codigo", "tipo_ativo",
+                       "efetivo", "situacao_obra", "situacao_tst", "construtora", "gestor_axia",
+                       "telefone_gestor_axia", "gestor_fiscalizacao", "telefone_fiscalizacao", "tecnico_sst",
+                       "inicio_obra", "energizacao_prevista", "finalizacao_obra", "observacoes")
+
+
 def _preencher_ativo(obj: m.Ativo, dados: AtivoIn):
     aplicar_nome(obj, dados.nome)
     obj.numero = dados.numero.strip()
     obj.tipo_engenharia, obj.uf = dados.tipo_engenharia, dados.uf
     obj.municipio = " ".join(dados.municipio.split()).upper()
     obj.coordenador_id, obj.em_uso = dados.coordenador_id, dados.em_uso
+    for campo in CAMPOS_TEXTO_ATIVO:
+        setattr(obj, campo, " ".join(getattr(dados, campo).split()))
+    obj.codigo = obj.codigo.upper()
+    obj.tipo_ativo, obj.efetivo = dados.tipo_ativo, dados.efetivo
+    obj.situacao_obra, obj.situacao_tst = dados.situacao_obra, dados.situacao_tst
+    obj.inicio_obra, obj.energizacao_prevista = dados.inicio_obra, dados.energizacao_prevista
+    obj.finalizacao_obra, obj.observacoes = dados.finalizacao_obra, dados.observacoes.strip()
 
 
 @router.post("/ativos", response_model=AtivoOut, status_code=201)
@@ -103,17 +119,22 @@ def mesclar_ativos(origem_id: int, destino_id: int, _=Depends(somente_admin), db
         raise HTTPException(400, "Escolha dois ativos diferentes.")
     origem = _buscar(db, m.Ativo, origem_id, "Ativo de origem")
     destino = _buscar(db, m.Ativo, destino_id, "Ativo de destino")
+    mesclar_ativo(db, origem, destino)
+    db.commit()
+    db.refresh(destino)
+    return destino
+
+
+def mesclar_ativo(db: Session, origem: m.Ativo, destino: m.Ativo):
+    """Passa tudo que aponta para a origem ao destino, completa campos vazios e remove a origem (sem commit)."""
     db.execute(update(m.Colaborador).where(m.Colaborador.ativo_atual_id == origem.id).values(ativo_atual_id=destino.id))
     db.execute(update(m.Movimentacao).where(m.Movimentacao.ativo_id == origem.id).values(ativo_id=destino.id))
     db.execute(update(m.FechamentoMensal).where(m.FechamentoMensal.ativo_id == origem.id).values(ativo_id=destino.id))
     db.execute(update(m.RegistroPRO).where(m.RegistroPRO.ativo_id == origem.id).values(ativo_id=destino.id))
-    for campo in ("numero", "tipo_engenharia", "uf", "municipio", "coordenador_id"):
-        if not getattr(destino, campo) and getattr(origem, campo):
+    for campo in CAMPOS_ATIVO_MESCLA:
+        if getattr(destino, campo) in (None, "") and getattr(origem, campo) not in (None, ""):
             setattr(destino, campo, getattr(origem, campo))
     db.delete(origem)
-    db.commit()
-    db.refresh(destino)
-    return destino
 
 
 # ---------------------------------------------------------------- contratadas

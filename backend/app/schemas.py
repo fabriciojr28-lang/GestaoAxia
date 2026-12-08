@@ -1,4 +1,5 @@
-from datetime import date, datetime
+import re
+from datetime import date, datetime, timezone
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -76,10 +77,27 @@ class TrocarSenhaIn(BaseModel):
 
 # ---------------------------------------------------------------- cadastros
 
+EMAIL_SIMPLES = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
+
+
+def _lista_emails(valor: str) -> str:
+    emails = [e.strip().lower() for e in (valor or "").replace(";", ",").split(",") if e.strip()]
+    invalidos = [e for e in emails if not EMAIL_SIMPLES.match(e)]
+    if invalidos:
+        raise ValueError(f"E-mail inválido: {', '.join(invalidos)}")
+    return ", ".join(dict.fromkeys(emails))
+
+
 class CoordenadorIn(BaseModel):
     nome: str = Field(min_length=2, max_length=150)
     apelido: str = ""
     em_atividade: bool = True
+    email: str = Field("", max_length=300)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v):
+        return _lista_emails(v)
 
 
 class CoordenadorOut(Base):
@@ -87,6 +105,7 @@ class CoordenadorOut(Base):
     nome: str
     apelido: str
     em_atividade: bool
+    email: str = ""
 
 
 class AtivoIn(BaseModel):
@@ -97,6 +116,21 @@ class AtivoIn(BaseModel):
     municipio: str = ""
     coordenador_id: int | None = None
     em_uso: bool = True
+    codigo: str = Field("", max_length=20)
+    tipo_ativo: str = ""
+    efetivo: int | None = Field(None, ge=0)
+    situacao_obra: str = ""
+    situacao_tst: str = ""
+    construtora: str = Field("", max_length=200)
+    gestor_axia: str = Field("", max_length=200)
+    telefone_gestor_axia: str = Field("", max_length=60)
+    gestor_fiscalizacao: str = Field("", max_length=200)
+    telefone_fiscalizacao: str = Field("", max_length=60)
+    tecnico_sst: str = Field("", max_length=300)
+    inicio_obra: date | None = None
+    energizacao_prevista: date | None = None
+    finalizacao_obra: date | None = None
+    observacoes: str = ""
 
     @field_validator("tipo_engenharia")
     @classmethod
@@ -107,6 +141,21 @@ class AtivoIn(BaseModel):
     @classmethod
     def _uf(cls, v):
         return _opcao((v or "").upper(), m.UFS, "UF")
+
+    @field_validator("tipo_ativo")
+    @classmethod
+    def _tipo_ativo(cls, v):
+        return _opcao((v or "").upper(), m.TIPOS_ATIVO, "tipo de ativo")
+
+    @field_validator("situacao_obra")
+    @classmethod
+    def _sit_obra(cls, v):
+        return _opcao(v, m.SITUACOES_OBRA, "situação da obra")
+
+    @field_validator("situacao_tst")
+    @classmethod
+    def _sit_tst(cls, v):
+        return _opcao(v, m.SITUACOES_TST, "situação TST")
 
 
 class AtivoOut(Base):
@@ -119,6 +168,21 @@ class AtivoOut(Base):
     coordenador_id: int | None
     coordenador: Ref | None = None
     em_uso: bool
+    codigo: str = ""
+    tipo_ativo: str = ""
+    efetivo: int | None = None
+    situacao_obra: str = ""
+    situacao_tst: str = ""
+    construtora: str = ""
+    gestor_axia: str = ""
+    telefone_gestor_axia: str = ""
+    gestor_fiscalizacao: str = ""
+    telefone_fiscalizacao: str = ""
+    tecnico_sst: str = ""
+    inicio_obra: date | None = None
+    energizacao_prevista: date | None = None
+    finalizacao_obra: date | None = None
+    observacoes: str = ""
 
 
 class ContratadaIn(BaseModel):
@@ -339,3 +403,146 @@ class RegistroPROOut(RegistroPROIn):
 
 
 Token.model_rebuild()
+
+
+# ---------------------------------------------------------------- pendências
+
+class PendenciaIn(BaseModel):
+    titulo: str = Field(min_length=3, max_length=200)
+    descricao: str = ""
+    coordenador_id: int | None = None
+    ativo_id: int | None = None
+    prazo: date | None = None
+
+
+class ResolverPendenciaIn(BaseModel):
+    comentario: str = ""
+
+
+def _utc(v: datetime | None) -> datetime | None:
+    return v.replace(tzinfo=timezone.utc) if v is not None and v.tzinfo is None else v
+
+
+class PendenciaOut(Base):
+    id: int
+    origem: str
+    categoria: str
+    titulo: str
+    descricao: str
+    status: str
+    coordenador_id: int | None
+    coordenador: Ref | None = None
+    ativo_id: int | None
+    ativo: Ref | None = None
+    colaborador_id: int | None
+    colaborador: Ref | None = None
+    registro_pro_id: int | None
+    prazo: date | None
+    aberta_em: datetime
+    resolvida_em: datetime | None
+    resolvida_por: Ref | None = None
+    comentario: str
+    notificada_em: datetime | None
+
+    @field_validator("aberta_em", "resolvida_em", "notificada_em")
+    @classmethod
+    def _fuso(cls, v):
+        return _utc(v)
+
+
+class EnvioEmailOut(Base):
+    id: int
+    enviado_em: datetime
+    coordenador: Ref | None = None
+    destinatarios: str
+    assunto: str
+    qtd_pendencias: int
+    sucesso: bool
+    erro: str
+
+    @field_validator("enviado_em")
+    @classmethod
+    def _fuso(cls, v):
+        return _utc(v)
+
+
+class TesteEmailIn(BaseModel):
+    email: EmailStr
+
+
+# ---------------------------------------------------------------- transferências entre equipes
+
+class SolicitacaoTransferenciaIn(BaseModel):
+    colaborador_id: int
+    ativo_id: int
+    tipo: str = "TRANSFERIDO"
+    data_inicio: date
+    observacoes: str = ""
+
+    @field_validator("tipo")
+    @classmethod
+    def _tipo(cls, v):
+        if v not in m.TIPOS_COM_DESTINO:
+            raise ValueError("Transferência entre equipes só para mobilização ou transferência")
+        return v
+
+
+class RespostaTransferenciaIn(BaseModel):
+    motivo: str = ""
+
+
+class SolicitacaoTransferenciaOut(Base):
+    id: int
+    colaborador_id: int
+    colaborador: Ref
+    tipo: str
+    ativo_id: int
+    ativo: Ref
+    coordenador_origem_id: int | None
+    coordenador_origem: Ref | None = None
+    coordenador_destino_id: int | None
+    coordenador_destino: Ref | None = None
+    data_inicio: date
+    observacoes: str
+    status: str
+    resposta: str
+    criado_em: datetime
+    respondido_em: datetime | None
+    solicitado_por: Ref | None = None
+    respondido_por: Ref | None = None
+    movimentacao_id: int | None
+
+    @field_validator("criado_em", "respondido_em")
+    @classmethod
+    def _fuso(cls, v):
+        return _utc(v)
+
+
+# ---------------------------------------------------------------- ocorrências
+
+class OcorrenciaOut(Base):
+    id: int
+    data: date
+    classificacao: str
+    tipo_empregado: str
+    profissional_axia: str
+    contrato: str
+    fornecedor: str
+    gerencia: str
+    divisao: str
+    uf: str
+    instalacao: str
+    instalacao_original: str
+    ativo_id: int | None
+    coordenador: str = ""
+    segmento: str
+    gravidade: str
+    potencial: int | None
+    grau_risco: str
+    descricao: str
+    compromisso_vida: str
+    dias_perdidos: int | None
+    dias_debitados: int | None
+    reabilitado: str
+    agente_causador: str
+    envolvido: str

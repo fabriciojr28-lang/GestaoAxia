@@ -1,7 +1,8 @@
 """Lançamento diário de movimentações (mobilização, transferência, folga, férias...).
 
 Equivale à aba MOVIMENTAÇÃO(FATURAMENTO). Admin/editor lançam para qualquer pessoa;
-cada coordenador lança apenas para os colaboradores da própria equipe.
+cada coordenador lança apenas para os colaboradores da própria equipe. Para levar alguém a uma
+obra de outro coordenador, o coordenador faz uma solicitação (routers/transferencias.py).
 """
 from datetime import date
 
@@ -87,7 +88,20 @@ def _validar(db: Session, dados: MovimentacaoIn, u: m.Usuario, checar_equipe: bo
     if checar_equipe and u.eh_coordenador and colab.coordenador_id != u.coordenador_id:
         raise HTTPException(403, f"{colab.nome} não faz parte da sua equipe. "
                                  "Peça ao coordenador dele(a) ou ao administrador.")
+    if u.eh_coordenador and dados.tipo in m.TIPOS_COM_DESTINO and dados.ativo_id:
+        destino = db.get(m.Ativo, dados.ativo_id)
+        if destino.coordenador_id and destino.coordenador_id != colab.coordenador_id:
+            dono = destino.coordenador.nome if destino.coordenador else "outro coordenador"
+            raise HTTPException(409, f"{destino.nome} é da equipe de {dono}. Para levar {colab.nome} para lá, "
+                                     "envie uma solicitação de transferência — ela vale depois que ele(a) aprovar.")
     return colab
+
+
+def _bloquear_transferencia_aprovada(db: Session, u: m.Usuario, mov: m.Movimentacao):
+    if u.eh_coordenador and db.scalar(select(m.SolicitacaoTransferencia.id)
+                                      .where(m.SolicitacaoTransferencia.movimentacao_id == mov.id)):
+        raise HTTPException(403, "Esta movimentação veio de uma transferência aprovada entre equipes. "
+                                 "Para alterá-la, fale com o administrador.")
 
 
 @router.post("", response_model=MovimentacaoOut, status_code=201)
@@ -112,6 +126,7 @@ def atualizar(mov_id: int, dados: MovimentacaoIn, u: m.Usuario = Depends(pode_la
     mov = db.get(m.Movimentacao, mov_id)
     if not mov or not _pode_mexer(u, mov):
         raise HTTPException(404, "Movimentação não encontrada.")
+    _bloquear_transferencia_aprovada(db, u, mov)
     # Se o próprio lançamento transferiu a pessoa para outra equipe, o coordenador ainda pode corrigi-lo;
     # mas não pode trocar o colaborador por alguém de fora da equipe.
     _validar(db, dados, u, checar_equipe=dados.colaborador_id != mov.colaborador_id)
@@ -134,6 +149,7 @@ def excluir(mov_id: int, u: m.Usuario = Depends(pode_lancar_movimentacao), db: S
     mov = db.get(m.Movimentacao, mov_id)
     if not mov or not _pode_mexer(u, mov):
         raise HTTPException(404, "Movimentação não encontrada.")
+    _bloquear_transferencia_aprovada(db, u, mov)
     exigir_mes_aberto(db, mov.data_inicio, u)
     db.delete(mov)
     db.commit()

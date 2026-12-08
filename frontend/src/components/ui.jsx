@@ -8,6 +8,7 @@ export function useDados(caminho, params, deps = []) {
   const [carregando, setCarregando] = useState(true);
   const chave = JSON.stringify(params || {});
   const recarregar = useCallback(async () => {
+    if (!caminho) { setCarregando(false); return; } // caminho vazio = não carregar (ex.: sem permissão)
     setCarregando(true);
     try {
       setDados(await api(caminho, { params: JSON.parse(chave) }));

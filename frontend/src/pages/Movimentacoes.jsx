@@ -27,6 +27,10 @@ function FormMovimentacao({ inicial, colaboradores, aoSalvar, aoFechar }) {
   const comDestino = opcoes.tipos_com_destino.includes(form.tipo);
   const colab = colaboradores.find((c) => String(c.id) === String(form.colaborador_id));
   const ativo = listas.ativos.find((a) => String(a.id) === String(form.ativo_id));
+  const coordColab = colab ? (colab.coordenador_id ?? colab.coordenador?.id ?? null) : null;
+  // coordenador levando alguém para obra de outra equipe: vira solicitação, que o destino aprova
+  const pedeTransferencia = Boolean(pode.coordenador && !form.id && comDestino && colab && ativo?.coordenador_id
+    && ativo.coordenador_id !== coordColab);
 
   async function salvar(e) {
     e.preventDefault();
@@ -35,6 +39,13 @@ function FormMovimentacao({ inicial, colaboradores, aoSalvar, aoFechar }) {
     try {
       const { colaborador: _ignorado, ...resto } = form;
       const corpo = limparVazios(resto, ["colaborador_id", "ativo_id", "coordenador_id", "data_fim"]);
+      if (pedeTransferencia) {
+        const { colaborador_id, ativo_id, tipo, data_inicio, observacoes } = corpo;
+        await api("/transferencias", { method: "POST", body: { colaborador_id, ativo_id, tipo, data_inicio, observacoes } });
+        avisar(`Solicitação enviada para ${ativo.coordenador?.nome || "o coordenador da obra"} aprovar.`);
+        aoSalvar();
+        return;
+      }
       if (form.id) await api(`/movimentacoes/${form.id}`, { method: "PUT", body: corpo });
       else await api("/movimentacoes", { method: "POST", body: corpo });
       avisar(form.id ? "Movimentação atualizada." : "Movimentação lançada.");
@@ -67,6 +78,13 @@ function FormMovimentacao({ inicial, colaboradores, aoSalvar, aoFechar }) {
         <Busca valor={form.ativo_id} aoMudar={muda("ativo_id")} itens={listas.ativos} obrigatorio={comDestino}
           placeholder="Digite o ativo…" />
       </Campo>
+      {pedeTransferencia && (
+        <div className="info-linha campo-largo aviso-transferencia">
+          <strong>{ativo.nome}</strong> é da equipe de <strong>{ativo.coordenador?.nome}</strong>. Será enviada uma
+          <strong> solicitação de transferência</strong>: {colab.nome} só passa para a nova equipe depois que o
+          coordenador de destino aprovar.
+        </div>
+      )}
       <Campo rotulo="Data início">
         <input type="date" value={form.data_inicio} required onChange={(e) => muda("data_inicio")(e.target.value)} />
       </Campo>
@@ -86,14 +104,111 @@ function FormMovimentacao({ inicial, colaboradores, aoSalvar, aoFechar }) {
       <Erro>{erro}</Erro>
       <div className="acoes campo-largo">
         <button type="button" className="botao" onClick={aoFechar}>Cancelar</button>
-        <button className="botao botao-primario" disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</button>
+        <button className="botao botao-primario" disabled={salvando}>{salvando ? "Salvando…" : pedeTransferencia ? "Enviar solicitação" : "Salvar"}</button>
       </div>
     </form>
   );
 }
 
+const COR_TRANSF = { PENDENTE: "laranja", APROVADA: "verde", RECUSADA: "vermelha", CANCELADA: "neutra" };
+
+function Transferencias({ aoMudar, versao }) {
+  const { opcoes, pode, usuario } = useApp();
+  const [historico, setHistorico] = useState(false);
+  const [recusando, setRecusando] = useState(null);
+  const [motivo, setMotivo] = useState("");
+  const { dados, erro, recarregar } = useDados("/transferencias", { status: historico ? "TODAS" : "PENDENTE" }, [versao]);
+  const meu = usuario.coordenador?.id;
+  const podeResponder = (t) => t.status === "PENDENTE" && (pode.editar || (pode.coordenador && meu === t.coordenador_destino_id));
+  const podeCancelar = (t) => t.status === "PENDENTE" && (pode.editar || (pode.coordenador && meu === t.coordenador_origem_id));
+  const lista = dados || [];
+  const aguardandoMim = lista.filter((t) => t.status === "PENDENTE" && pode.coordenador && meu === t.coordenador_destino_id).length;
+  if (!historico && lista.length === 0) {
+    return (
+      <p className="suave pequeno transf-vazio">
+        Nenhuma transferência entre equipes aguardando aprovação.{" "}
+        <button className="link" onClick={() => setHistorico(true)}>Ver histórico</button>
+      </p>
+    );
+  }
+
+  async function agir(t, acao, corpo = {}) {
+    try {
+      await api(`/transferencias/${t.id}/${acao}`, { method: "POST", body: corpo });
+      avisar({ aprovar: "Transferência aprovada.", recusar: "Transferência recusada.", cancelar: "Solicitação cancelada." }[acao]);
+      setRecusando(null);
+      recarregar();
+      aoMudar();
+    } catch (e) {
+      avisar(e.message, "erro");
+    }
+  }
+
+  return (
+    <div className="cartao transferencias">
+      <div className="linha-espacada">
+        <div>
+          <strong>Transferências entre equipes</strong>{" "}
+          {aguardandoMim > 0 && <Etiqueta tipo="laranja">{aguardandoMim} aguardando sua aprovação</Etiqueta>}
+          <p className="suave pequeno">Levar alguém para obra de outro coordenador exige a aprovação dele. A pessoa só muda de equipe após aprovada.</p>
+        </div>
+        <button className="botao botao-pequeno" onClick={() => setHistorico(!historico)}>{historico ? "Só pendentes" : "Ver histórico"}</button>
+      </div>
+      <Erro>{erro}</Erro>
+      <table className="tabela">
+        <thead><tr><th>Colaborador</th><th>Para a obra</th><th>De → Para</th><th>A partir de</th><th>Pedido</th><th>Situação</th><th aria-label="Ações" /></tr></thead>
+        <tbody>
+          {lista.map((t) => (
+            <tr key={t.id}>
+              <td className="forte">{t.colaborador.nome}{t.observacoes && <div className="suave pequeno">{t.observacoes}</div>}</td>
+              <td>{t.ativo.nome}<div className="suave pequeno">{opcoes.tipos_movimentacao[t.tipo]}</div></td>
+              <td>{t.coordenador_origem?.nome || "—"} → <strong>{t.coordenador_destino?.nome || "—"}</strong></td>
+              <td className="nowrap">{dataBR(t.data_inicio)}</td>
+              <td className="suave pequeno">{t.solicitado_por?.nome}<br />{new Date(t.criado_em).toLocaleDateString("pt-BR")}</td>
+              <td>
+                <Etiqueta tipo={COR_TRANSF[t.status]}>{opcoes.status_transferencia[t.status]}</Etiqueta>
+                {t.resposta && <div className="pequeno"><em>{t.resposta}</em></div>}
+                {t.respondido_por && t.status !== "PENDENTE" && <div className="suave pequeno">{t.respondido_por.nome}</div>}
+              </td>
+              <td className="nowrap acoes-linha">
+                {podeResponder(t) && (
+                  <>
+                    <button className="botao botao-pequeno botao-primario"
+                      onClick={() => confirmar(`Aprovar a transferência de ${t.colaborador.nome} para ${t.ativo.nome}? Ele(a) passa para a equipe de ${t.coordenador_destino?.nome}.`) && agir(t, "aprovar")}>
+                      Aprovar
+                    </button>
+                    <button className="botao botao-pequeno botao-perigo" onClick={() => { setMotivo(""); setRecusando(t); }}>Recusar</button>
+                  </>
+                )}
+                {podeCancelar(t) && !podeResponder(t) && (
+                  <button className="botao botao-pequeno" onClick={() => confirmar("Cancelar esta solicitação?") && agir(t, "cancelar")}>Cancelar</button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Modal titulo="Recusar transferência" aberto={Boolean(recusando)} aoFechar={() => setRecusando(null)} largura={460}>
+        {recusando && (
+          <form className="form-coluna" onSubmit={(e) => { e.preventDefault(); agir(recusando, "recusar", { motivo }); }}>
+            <p>{recusando.colaborador.nome} → {recusando.ativo.nome}</p>
+            <Campo rotulo="Motivo" dica="Quem pediu recebe por e-mail">
+              <textarea rows={3} required value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+            </Campo>
+            <div className="acoes">
+              <button type="button" className="botao" onClick={() => setRecusando(null)}>Voltar</button>
+              <button className="botao botao-perigo">Recusar</button>
+            </div>
+          </form>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
 export default function Movimentacoes() {
   const { opcoes, listas, pode } = useApp();
+  const [versaoTransf, setVersaoTransf] = useState(0);
   const [mes, setMes] = useState(mesAtualISO());
   const [tipo, setTipo] = useState("");
   const [coord, setCoord] = useState("");
@@ -137,13 +252,15 @@ export default function Movimentacoes() {
           <h1>{pode.coordenador ? "Movimentações da minha equipe" : "Movimentações"}</h1>
           <p className="subtitulo">
             Mobilizações, transferências, folgas, férias e afastamentos.
-            {pode.coordenador && " Você vê e lança apenas para os colaboradores da sua equipe."}
+            {pode.coordenador && " Você lança para os colaboradores da sua equipe; para levar alguém a obra de outra equipe, a transferência vai para aprovação do coordenador de destino."}
           </p>
         </div>
         {pode.lancar && (
           <button className="botao botao-primario" onClick={abrirNova}>+ Nova movimentação</button>
         )}
       </header>
+
+      <Transferencias versao={versaoTransf} aoMudar={() => { recarregar(); colabs.recarregar(); }} />
 
       <div className="filtros">
         <Campo rotulo="Mês">
@@ -236,6 +353,7 @@ export default function Movimentacoes() {
               setEditando(null);
               recarregar();
               colabs.recarregar();
+              setVersaoTransf((v) => v + 1);
             }}
           />
         )}

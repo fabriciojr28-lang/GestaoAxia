@@ -8,6 +8,7 @@ Arquivos esperados na pasta:
     EFETIVO SST BV*.xlsx                     -> colaboradores, coordenadores, ativos
     Faturamento Movimentacao Mensal*.xlsx    -> movimentações e fechamento do mês
     Controle Evidencias PRO*.xlsx            -> contratadas e registros de PRO
+    Gestao Ativos*.xlsx (opcional)           -> dados das obras/ativos (veja importar_ativos.py)
 """
 import argparse
 import sys
@@ -19,7 +20,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from . import models as m
-from .db import Base, SessionLocal, engine
+from .db import SessionLocal, criar_tabelas
 from .texto import chave_busca, limpar_nome
 
 ORIGEM = "[importado da planilha]"
@@ -205,7 +206,7 @@ def _completar(obj, **valores):
 
 
 def importar(pasta: Path, substituir: bool = False) -> list[str]:
-    Base.metadata.create_all(engine)
+    criar_tabelas()
     rel: list[str] = []
     with SessionLocal() as db:
         existentes = db.scalar(select(func.count()).select_from(m.Colaborador))
@@ -378,6 +379,13 @@ def importar(pasta: Path, substituir: bool = False) -> list[str]:
             ))
             n_pro += 1
         wb.close()
+        db.flush()
+
+        # 4) GESTAO ATIVOS (opcional) — completa e corrige o cadastro das obras
+        rel_ativos = []
+        if any(chave_busca(p.stem).startswith(chave_busca("Gestao Ativos")) for p in pasta.glob("*.xlsx")):
+            from .importar_ativos import PLANILHA, sincronizar
+            rel_ativos = ["", "Planilha Gestao Ativos:"] + sincronizar(db, _achar(pasta, PLANILHA))
         db.commit()
 
         sem_ativo = db.scalar(select(func.count()).select_from(m.Colaborador)
@@ -392,7 +400,7 @@ def importar(pasta: Path, substituir: bool = False) -> list[str]:
             f"Registros de PRO: {n_pro}",
             f"Colaboradores em campo sem ativo definido: {sem_ativo}",
         ]
-    return resumo + ["", "Pontos para conferir:"] + (rel or ["nenhum"])
+    return resumo + ["", "Pontos para conferir:"] + (rel or ["nenhum"]) + rel_ativos
 
 
 def main():

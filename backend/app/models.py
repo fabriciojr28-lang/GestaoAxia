@@ -82,6 +82,45 @@ STATUS_FECHAMENTO = {
     "PENDENTE": "Pendente",
 }
 
+SITUACOES_OBRA = {
+    "EM_ANDAMENTO": "Em andamento",
+    "RETIRADA_PENDENCIA": "Retirada de pendência",
+    "PARALISADA": "Paralisada",
+    "A_INICIAR": "A iniciar",
+    "FINALIZADO": "Finalizado",
+}
+
+SITUACOES_TST = {"MOBILIZADO": "Mobilizado", "DESMOBILIZADO": "Desmobilizado"}
+
+TIPOS_ATIVO = {
+    "SE": "Subestação",
+    "LT": "Linha de transmissão",
+    "UHE": "Usina hidrelétrica",
+    "UFV": "Usina fotovoltaica",
+    "EOL": "Eólica",
+    "EEG": "Estação / torres anemométricas",
+}
+
+CATEGORIAS_PENDENCIA = {
+    "ATIVO_FORA_MATRIZ": "Ativo fora da Matriz",
+    "ATIVO_DATAS": "Datas da obra",
+    "ATIVO_SEM_CIDADE": "Ativo sem cidade",
+    "ATIVO_SEM_COORDENADOR": "Ativo sem coordenador",
+    "COLABORADOR_CADASTRO": "Cadastro de colaborador",
+    "PRO_DOCUMENTOS": "Evidências PRO",
+    "TRANSFERENCIA": "Transferência a aprovar",
+    "MANUAL": "Lançada manualmente",
+}
+
+STATUS_TRANSFERENCIA = {
+    "PENDENTE": "Aguardando aprovação",
+    "APROVADA": "Aprovada",
+    "RECUSADA": "Recusada",
+    "CANCELADA": "Cancelada",
+}
+
+STATUS_PENDENCIA = {"ABERTA": "Em aberto", "RESOLVIDA": "Resolvida", "IGNORADA": "Justificada"}
+
 SITUACOES_DOC = {"OK": "OK", "PENDENTE": "Pendente", "A_VALIDAR": "A validar", "NA": "N/A"}
 
 DOCUMENTOS_PRO = {
@@ -141,6 +180,8 @@ class Coordenador(Auditoria, Base):
     chave: Mapped[str] = mapped_column(String(200), unique=True)
     apelido: Mapped[str] = mapped_column(String(80), default="")
     em_atividade: Mapped[bool] = mapped_column(Boolean, default=True)
+    # recebe os avisos de pendências (pode ter mais de um, separados por vírgula)
+    email: Mapped[str] = mapped_column(String(300), default="")
 
 
 class Ativo(Auditoria, Base):
@@ -153,8 +194,25 @@ class Ativo(Auditoria, Base):
     tipo_engenharia: Mapped[str] = mapped_column(String(20), default="")
     uf: Mapped[str] = mapped_column(String(2), default="")
     municipio: Mapped[str] = mapped_column(String(100), default="")
+    # engenheiro SST responsável pela obra (na Matriz de ativos) = coordenador técnico
     coordenador_id: Mapped[int | None] = mapped_column(ForeignKey("coordenadores.id", ondelete="SET NULL"))
     em_uso: Mapped[bool] = mapped_column(Boolean, default=True)
+    # campos da planilha "Gestao Ativos" (aba Matriz)
+    codigo: Mapped[str] = mapped_column(String(20), default="")  # ID do registro na Matriz (AX-001)
+    tipo_ativo: Mapped[str] = mapped_column(String(10), default="")
+    efetivo: Mapped[int | None] = mapped_column(Integer)
+    situacao_obra: Mapped[str] = mapped_column(String(20), default="")
+    situacao_tst: Mapped[str] = mapped_column(String(20), default="")
+    construtora: Mapped[str] = mapped_column(String(200), default="")
+    gestor_axia: Mapped[str] = mapped_column(String(200), default="")
+    telefone_gestor_axia: Mapped[str] = mapped_column(String(60), default="")
+    gestor_fiscalizacao: Mapped[str] = mapped_column(String(200), default="")
+    telefone_fiscalizacao: Mapped[str] = mapped_column(String(60), default="")
+    tecnico_sst: Mapped[str] = mapped_column(String(300), default="")
+    inicio_obra: Mapped[date | None] = mapped_column(Date)
+    energizacao_prevista: Mapped[date | None] = mapped_column(Date)
+    finalizacao_obra: Mapped[date | None] = mapped_column(Date)
+    observacoes: Mapped[str] = mapped_column(Text, default="")
 
     coordenador: Mapped[Coordenador | None] = relationship()
 
@@ -328,3 +386,132 @@ class RegistroPRO(Auditoria, Base):
     @property
     def prazo_vencido(self) -> bool:
         return bool(self.prazo and self.prazo < date.today() and self.documentos_em_aberto)
+
+
+# ---------------------------------------------------------------- pendências
+
+class Pendencia(Auditoria, Base):
+    """Algo que o coordenador responsável precisa resolver.
+
+    AUTOMATICA: criada pelas regras (pendencias.py), identificada por `chave`; fecha sozinha
+    quando a situação é corrigida. MANUAL: lançada pela equipe e concluída à mão."""
+
+    __tablename__ = "pendencias"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chave: Mapped[str | None] = mapped_column(String(120), unique=True)  # só nas automáticas
+    origem: Mapped[str] = mapped_column(String(12), default="MANUAL")
+    categoria: Mapped[str] = mapped_column(String(30), default="MANUAL", index=True)
+    titulo: Mapped[str] = mapped_column(String(200))
+    descricao: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="ABERTA", index=True)
+    coordenador_id: Mapped[int | None] = mapped_column(ForeignKey("coordenadores.id", ondelete="SET NULL"), index=True)
+    ativo_id: Mapped[int | None] = mapped_column(ForeignKey("ativos.id", ondelete="SET NULL"))
+    colaborador_id: Mapped[int | None] = mapped_column(ForeignKey("colaboradores.id", ondelete="SET NULL"))
+    registro_pro_id: Mapped[int | None] = mapped_column(ForeignKey("registros_pro.id", ondelete="SET NULL"))
+    prazo: Mapped[date | None] = mapped_column(Date)
+    aberta_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+    resolvida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolvida_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
+    comentario: Mapped[str] = mapped_column(Text, default="")
+    notificada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # último e-mail que a incluiu
+
+    coordenador: Mapped[Coordenador | None] = relationship()
+    ativo: Mapped[Ativo | None] = relationship()
+    colaborador: Mapped[Colaborador | None] = relationship()
+    resolvida_por: Mapped[Usuario | None] = relationship(foreign_keys=[resolvida_por_id])
+
+
+class EnvioEmail(Base):
+    """Histórico dos e-mails de pendências (enviados ou com falha)."""
+
+    __tablename__ = "envios_email"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enviado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, index=True)
+    coordenador_id: Mapped[int | None] = mapped_column(ForeignKey("coordenadores.id", ondelete="SET NULL"))
+    destinatarios: Mapped[str] = mapped_column(String(500), default="")
+    assunto: Mapped[str] = mapped_column(String(200), default="")
+    qtd_pendencias: Mapped[int] = mapped_column(Integer, default=0)
+    sucesso: Mapped[bool] = mapped_column(Boolean, default=True)
+    erro: Mapped[str] = mapped_column(Text, default="")
+
+    coordenador: Mapped[Coordenador | None] = relationship()
+
+
+# ---------------------------------------------------------------- transferências entre equipes
+
+class SolicitacaoTransferencia(Auditoria, Base):
+    """Coordenador pede para levar alguém da sua equipe a uma obra de outro coordenador.
+
+    Só vira movimentação (e a pessoa só muda de equipe) quando o coordenador de destino aprova."""
+
+    __tablename__ = "solicitacoes_transferencia"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    colaborador_id: Mapped[int] = mapped_column(ForeignKey("colaboradores.id", ondelete="CASCADE"), index=True)
+    tipo: Mapped[str] = mapped_column(String(20), default="TRANSFERIDO")
+    ativo_id: Mapped[int] = mapped_column(ForeignKey("ativos.id", ondelete="RESTRICT"))
+    coordenador_origem_id: Mapped[int | None] = mapped_column(ForeignKey("coordenadores.id", ondelete="SET NULL"))
+    coordenador_destino_id: Mapped[int | None] = mapped_column(ForeignKey("coordenadores.id", ondelete="SET NULL"),
+                                                               index=True)
+    data_inicio: Mapped[date] = mapped_column(Date)
+    observacoes: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="PENDENTE", index=True)
+    resposta: Mapped[str] = mapped_column(Text, default="")
+    respondido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    respondido_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
+    movimentacao_id: Mapped[int | None] = mapped_column(ForeignKey("movimentacoes.id", ondelete="SET NULL"))
+
+    colaborador: Mapped[Colaborador] = relationship()
+    ativo: Mapped[Ativo] = relationship()
+    coordenador_origem: Mapped[Coordenador | None] = relationship(foreign_keys=[coordenador_origem_id])
+    coordenador_destino: Mapped[Coordenador | None] = relationship(foreign_keys=[coordenador_destino_id])
+    solicitado_por: Mapped[Usuario | None] = relationship(foreign_keys="SolicitacaoTransferencia.criado_por_id")
+    respondido_por: Mapped[Usuario | None] = relationship(foreign_keys=[respondido_por_id])
+
+
+# ---------------------------------------------------------------- ocorrências (incidentes)
+
+class Ocorrencia(Base):
+    """Ocorrência de SST (quase acidente, acidente, desvio crítico...) vinda do export
+    "13.Ocorrências - Base de Dados". A tabela é alimentada só pela planilha: cada
+    importação substitui a base inteira (o export é sempre completo)."""
+
+    __tablename__ = "ocorrencias"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    data: Mapped[date] = mapped_column(Date, index=True)
+    classificacao: Mapped[str] = mapped_column(String(60), default="", index=True)
+    tipo_empregado: Mapped[str] = mapped_column(String(20), default="")  # Próprio / Terceiro
+    empresa: Mapped[str] = mapped_column(String(80), default="")
+    profissional_axia: Mapped[str] = mapped_column(String(150), default="")
+    contrato: Mapped[str] = mapped_column(String(60), default="")
+    fornecedor: Mapped[str] = mapped_column(String(150), default="")  # padronizado
+    diretoria: Mapped[str] = mapped_column(String(80), default="")
+    gerencia: Mapped[str] = mapped_column(String(120), default="")
+    gerencia_executiva: Mapped[str] = mapped_column(String(120), default="")
+    divisao: Mapped[str] = mapped_column(String(60), default="")
+    uf: Mapped[str] = mapped_column(String(2), default="")
+    instalacao_original: Mapped[str] = mapped_column(String(150), default="")
+    instalacao: Mapped[str] = mapped_column(String(150), default="")  # padronizada
+    ativo_id: Mapped[int | None] = mapped_column(ForeignKey("ativos.id", ondelete="SET NULL"))
+    # responsável quando a instalação não é um ativo do sistema (ex.: LOTE 03); com ativo, vale o coordenador dele
+    coordenador_id: Mapped[int | None] = mapped_column(ForeignKey("coordenadores.id", ondelete="SET NULL"))
+    segmento: Mapped[str] = mapped_column(String(60), default="")
+    gravidade: Mapped[str] = mapped_column(String(20), default="")
+    potencial: Mapped[int | None] = mapped_column(Integer)
+    grau_risco: Mapped[str] = mapped_column(String(20), default="")
+    descricao: Mapped[str] = mapped_column(Text, default="")
+    compromisso_vida: Mapped[str] = mapped_column(String(80), default="")
+    dias_perdidos: Mapped[int | None] = mapped_column(Integer)
+    dias_debitados: Mapped[int | None] = mapped_column(Integer)
+    reabilitado: Mapped[str] = mapped_column(String(10), default="")
+    agente_causador: Mapped[str] = mapped_column(String(120), default="")
+    envolvido: Mapped[str] = mapped_column(String(80), default="")  # coluna "ID" do export (iniciais/nome)
+    linha_planilha: Mapped[int] = mapped_column(Integer, default=0)
+    arquivo: Mapped[str] = mapped_column(String(200), default="")
+    importado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+    ativo: Mapped[Ativo | None] = relationship()
+    responsavel: Mapped[Coordenador | None] = relationship()

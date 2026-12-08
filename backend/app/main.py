@@ -1,4 +1,6 @@
+import asyncio
 import json
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -11,8 +13,11 @@ from sqlalchemy import select
 
 from . import models as m
 from .config import get_config
-from .db import Base, SessionLocal, engine
+from .db import SessionLocal, criar_tabelas
+from . import pendencias
 from .routers import auth, cadastros, fechamento, movimentacoes, painel, pro
+from .routers import pendencias as rotas_pendencias
+from .routers import ocorrencias, transferencias
 from .security import gerar_hash
 
 
@@ -27,11 +32,25 @@ def garantir_admin() -> None:
             db.commit()
 
 
+async def verificar_pendencias_periodicamente(minutos: int):
+    """Confere as regras de pendências e envia os e-mails devidos a cada N minutos."""
+    while True:
+        try:
+            await asyncio.to_thread(pendencias.executar_ciclo)
+        except Exception:
+            logging.getLogger("gestaoaxia.pendencias").exception("Falha na verificação de pendências")
+        await asyncio.sleep(minutos * 60)
+
+
 @asynccontextmanager
 async def ciclo_de_vida(_: FastAPI):
-    Base.metadata.create_all(engine)
+    criar_tabelas()
     garantir_admin()
+    minutos = get_config().pendencias_verificar_minutos
+    tarefa = asyncio.create_task(verificar_pendencias_periodicamente(minutos)) if minutos > 0 else None
     yield
+    if tarefa:
+        tarefa.cancel()
 
 
 cfg = get_config()
@@ -56,7 +75,9 @@ async def erro_validacao(_: Request, exc: RequestValidationError):
     return JSONResponse(status_code=422, content={"detail": "; ".join(mensagens)})
 
 
-for r in (auth.router, cadastros.router, movimentacoes.router, fechamento.router, pro.router, painel.router):
+for r in (auth.router, cadastros.router, movimentacoes.router, fechamento.router, pro.router, painel.router,
+          rotas_pendencias.router, transferencias.router,
+          ocorrencias.router):
     app.include_router(r)
 
 

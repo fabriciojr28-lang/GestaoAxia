@@ -31,6 +31,21 @@ services:
       CORS_ORIGINS: "https://app.gestaoaxia.com.br"
       # onde estão as telas compiladas dentro da imagem
       FRONTEND_DIST: "/app/frontend_dist"
+      # ---- e-mail automático das pendências (SMTP_HOST vazio = não envia e-mails)
+      # Office 365: smtp.office365.com / 587 / STARTTLS · Gmail: smtp.gmail.com / 587 / STARTTLS (senha de app)
+      SMTP_HOST: "smtp.office365.com"
+      SMTP_PORTA: "587"
+      SMTP_USUARIO: "conta-de-envio@exemplo.com"
+      SMTP_SENHA: "TROQUE-pela-senha-da-conta-de-envio"
+      SMTP_REMETENTE: "GestaoAxia <conta-de-envio@exemplo.com>"
+      # STARTTLS (porta 587), SSL (porta 465) ou NENHUMA
+      SMTP_SEGURANCA: "STARTTLS"
+      # reenvia o resumo das pendências em aberto a cada N dias (0 = só avisa quando surge pendência nova)
+      EMAIL_LEMBRETE_DIAS: "3"
+      # de quantos em quantos minutos o sistema confere as pendências e envia os avisos (0 = desligado)
+      PENDENCIAS_VERIFICAR_MINUTOS: "60"
+      # endereço das telas, usado no link do e-mail
+      APP_URL: "https://app.gestaoaxia.com.br"
       TZ: "America/Fortaleza"
     volumes:
       - gestaoaxia_dados:/dados

@@ -15,6 +15,15 @@ os.environ.update({
     "CORS_ORIGINS": "",
     "FRONTEND_DIST": "",
     "API_URL": "",
+    "SMTP_HOST": "",
+    "SMTP_PORTA": "",
+    "SMTP_USUARIO": "",
+    "SMTP_SENHA": "",
+    "SMTP_REMETENTE": "",
+    "SMTP_SEGURANCA": "STARTTLS",
+    "EMAIL_LEMBRETE_DIAS": "3",
+    "PENDENCIAS_VERIFICAR_MINUTOS": "0",
+    "APP_URL": "https://app.teste",
 })
 
 from fastapi.testclient import TestClient  # noqa: E402

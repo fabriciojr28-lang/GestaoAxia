@@ -63,6 +63,90 @@ python -m app.importar --pasta .. --substituir # apaga os dados (mantém usuári
 O importador padroniza nomes (`RAFAEL BITU` → `RAFAEL COSTA LEANDRO BITU`, `BOM NOME` → `SE BOM NOME`)
 e lista no final tudo que precisa de conferência (datas invertidas, nomes abreviados, linhas duplicadas).
 
+### Atualizar os ativos pela planilha Gestao Ativos
+
+A aba **Matriz** de `Gestao Ativos.xlsx` é a fonte do cadastro de obras/ativos (código AX, tipo, situação
+da obra e TST, efetivo, construtora, gestores, engenheiro/técnico SST e datas). Pode ser rodado quantas
+vezes quiser, sem apagar movimentações:
+
+```bash
+cd backend
+python -m app.importar_ativos --pasta ..           # simula e mostra o que mudaria
+python -m app.importar_ativos --pasta .. --gravar  # aplica
+```
+
+Célula vazia ou "Não informado" não apaga dado existente; grafias antigas do mesmo ativo são mescladas
+(lista `APELIDOS` em `importar_ativos.py`); ativos fora da Matriz não são tocados. Na VPS:
+`docker cp "Gestao Ativos.xlsx" gestaoaxia:/dados/` e
+`docker exec gestaoaxia python -m app.importar_ativos --pasta /dados --gravar`.
+O `app.importar` completo também aplica a Matriz no final, se a planilha estiver na pasta.
+
+### Atualizar os registros de PRO pela planilha
+
+Com a versão nova de `Controle Evidencias PRO*.xlsx` na pasta (vale a mais recente):
+
+```bash
+cd backend
+python -m app.importar_pro --pasta ..           # simula
+python -m app.importar_pro --pasta .. --gravar  # aplica
+```
+
+Casa cada linha com o registro existente (ativo + data + atividade), atualiza documentos e textos,
+inclui os novos e exclui os que saíram da planilha — exceto os criados/editados no sistema. Na VPS:
+`docker exec gestaoaxia python -m app.importar_pro --pasta /dados --gravar`.
+
+## Painel de ocorrências
+
+A aba **Ocorrências** (Visão geral) mostra quase acidentes, acidentes e desvios críticos a partir do
+export **13.Ocorrências - Base de Dados** (aba Export): indicadores, ocorrências por mês, classificação,
+grau de risco, instalações, fornecedores, Compromisso pela Vida e agente causador, com filtros e a lista
+completa. Admin/editor atualizam pelo botão **Importar planilha** (cada importação substitui a base, pois
+o export é sempre completo) ou pela linha de comando:
+
+```bash
+cd backend
+python -m app.importar_ocorrencias --pasta ..           # simula
+python -m app.importar_ocorrencias --pasta .. --gravar  # aplica
+```
+
+Instalações e fornecedores escritos de formas diferentes são padronizados (listas `INSTALACOES` e
+`FORNECEDORES` em `importar_ocorrencias.py`) e, quando a instalação é um ativo do sistema, a ocorrência
+fica ligada a ele e ao coordenador. Instalações que não são ativos (ex.: LOTE 03 – Nova Era Ceará) podem
+ser atribuídas a um coordenador na lista `COORDENADOR_POR_INSTALACAO`. Cada coordenador vê no painel
+só as ocorrências das suas obras.
+
+## Coordenadores e transferências entre equipes
+
+Cada coordenador entra com login próprio (Usuários e acessos › perfil **Coordenador**, ligado ao
+cadastro dele) e lança as movimentações da **própria equipe**. Para levar alguém a uma obra de
+**outro coordenador**, o lançamento vira uma **solicitação de transferência**:
+
+1. o coordenador de origem escolhe a obra de destino em Movimentações e envia a solicitação;
+2. o coordenador de destino recebe uma pendência (e e-mail) e **aprova** ou **recusa** (com motivo);
+3. só na aprovação a movimentação é lançada e a pessoa passa para a equipe de destino; quem pediu
+   recebe a resposta por e-mail.
+
+Admin e editor lançam direto e podem aprovar/recusar qualquer pedido. Movimentação vinda de
+transferência aprovada só é alterada pelo administrador.
+
+## Pendências e aviso por e-mail
+
+A aba **Pendências** junta o que cada coordenador precisa resolver:
+
+- **Automáticas** (regras em `backend/app/pendencias.py`): ativo em uso fora da Matriz, datas da obra
+  inconsistentes, ativo sem cidade de apoio ou sem coordenador, colaborador com cadastro incompleto e
+  registro de PRO com documentos em aberto. Fecham sozinhas quando o dado é corrigido; se não se
+  aplicarem, o coordenador pode **justificar** (deixa de ser cobrada).
+- **Manuais**: lançadas por admin/editor, com responsável e prazo; concluídas à mão.
+
+A cada `PENDENCIAS_VERIFICAR_MINUTOS` o sistema confere as regras e manda **um e-mail por coordenador**
+com todas as pendências em aberto dele quando surge alguma nova, e um lembrete a cada
+`EMAIL_LEMBRETE_DIAS` enquanto houver pendência. O e-mail sai para o campo **E-mail** do coordenador
+(Ativos e listas › Coordenadores) e para os logins de perfil coordenador ligados a ele.
+Configuração SMTP na stack: `SMTP_HOST` (vazio = desligado), `SMTP_PORTA`, `SMTP_USUARIO`, `SMTP_SENHA`,
+`SMTP_REMETENTE`, `SMTP_SEGURANCA` (STARTTLS/SSL/NENHUMA) e `APP_URL` (link no e-mail). Na aba há
+"Testar e-mail" (admin) e o histórico dos últimos envios.
+
 ## Produção: VPS com Portainer (Docker Swarm + Traefik)
 
 Toda a configuração fica no bloco `environment` da stack — nada no código.

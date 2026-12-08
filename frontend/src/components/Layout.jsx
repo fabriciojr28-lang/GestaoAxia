@@ -105,13 +105,19 @@ export default function Layout() {
     ? [{ titulo: "Minha área", itens: [
         { para: "/movimentacoes", rotulo: "Movimentações", icone: "movimentacoes" },
         { para: "/colaboradores", rotulo: "Minha equipe", icone: "colaboradores" },
+        { para: "/pendencias", rotulo: "Pendências", icone: "pendencias" },
+        { para: "/ocorrencias", rotulo: "Ocorrências", icone: "ocorrencias" },
       ] }]
     : [
-        { titulo: "Visão geral", itens: [{ para: "/", rotulo: "Painel", icone: "painel", fim: true }] },
+        { titulo: "Visão geral", itens: [
+          { para: "/", rotulo: "Painel", icone: "painel", fim: true },
+          { para: "/ocorrencias", rotulo: "Ocorrências", icone: "ocorrencias" },
+        ] },
         { titulo: "Operação", itens: [
           { para: "/movimentacoes", rotulo: "Movimentações", icone: "movimentacoes" },
           { para: "/fechamento", rotulo: "Fechamento mensal", icone: "fechamento" },
           { para: "/pro", rotulo: "Evidências PRO", icone: "pro" },
+          { para: "/pendencias", rotulo: "Pendências", icone: "pendencias" },
         ] },
         { titulo: "Cadastros", itens: [
           { para: "/colaboradores", rotulo: "Colaboradores", icone: "colaboradores" },

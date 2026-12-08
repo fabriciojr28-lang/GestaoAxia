@@ -20,6 +20,16 @@ OBRIGATORIAS = [
     "CORS_ORIGINS",
     "FRONTEND_DIST",
     "API_URL",
+    # e-mail das pendências (SMTP_HOST vazio = envio desligado)
+    "SMTP_HOST",
+    "SMTP_PORTA",
+    "SMTP_USUARIO",
+    "SMTP_SENHA",
+    "SMTP_REMETENTE",
+    "SMTP_SEGURANCA",
+    "EMAIL_LEMBRETE_DIAS",
+    "PENDENCIAS_VERIFICAR_MINUTOS",
+    "APP_URL",
 ]
 
 
@@ -47,6 +57,15 @@ class Config:
     cors_origins: list[str]
     frontend_dist: str  # pasta do build do React; vazio = não servir frontend (dev)
     api_url: str  # endereço público da API usado pelas telas; vazio = mesmo endereço (/api)
+    smtp_host: str  # vazio = não envia e-mails
+    smtp_porta: int
+    smtp_usuario: str
+    smtp_senha: str
+    smtp_remetente: str
+    smtp_seguranca: str  # STARTTLS, SSL ou NENHUMA
+    email_lembrete_dias: int  # reenvia o resumo das pendências em aberto a cada N dias; 0 = só avisa as novas
+    pendencias_verificar_minutos: int  # intervalo da verificação automática; 0 = desligada
+    app_url: str  # endereço das telas, para o link do e-mail; vazio = sem link
 
 
 @lru_cache
@@ -70,4 +89,20 @@ def get_config() -> Config:
         cors_origins=[o.strip() for o in os.environ["CORS_ORIGINS"].split(",") if o.strip()],
         frontend_dist=os.environ["FRONTEND_DIST"].strip(),
         api_url=os.environ["API_URL"].strip().rstrip("/"),
+        smtp_host=os.environ["SMTP_HOST"].strip(),
+        smtp_porta=int(os.environ["SMTP_PORTA"].strip() or 0),
+        smtp_usuario=os.environ["SMTP_USUARIO"].strip(),
+        smtp_senha=os.environ["SMTP_SENHA"],
+        smtp_remetente=os.environ["SMTP_REMETENTE"].strip(),
+        smtp_seguranca=_seguranca(os.environ["SMTP_SEGURANCA"]),
+        email_lembrete_dias=int(os.environ["EMAIL_LEMBRETE_DIAS"].strip() or 0),
+        pendencias_verificar_minutos=int(os.environ["PENDENCIAS_VERIFICAR_MINUTOS"].strip() or 0),
+        app_url=os.environ["APP_URL"].strip().rstrip("/"),
     )
+
+
+def _seguranca(valor: str) -> str:
+    valor = valor.strip().upper()
+    if valor not in ("STARTTLS", "SSL", "NENHUMA"):
+        raise RuntimeError("SMTP_SEGURANCA deve ser STARTTLS, SSL ou NENHUMA.")
+    return valor

@@ -427,3 +427,61 @@ textarea { resize: vertical; }
 .filtros .linha { flex-wrap: nowrap; }
 .filtros .linha > input { flex: 1 1 auto; }
 .etiqueta { white-space: nowrap; }
+
+/* pendências */
+.pequeno { font-size: 12.5px; margin: 2px 0 0; }
+.linha-espacada { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.pendencias-email { margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+.pendencias-email .erro-bloco { margin: 0; }
+.pendencias-email summary { cursor: pointer; color: var(--suave); font-size: 13px; }
+.pendencias-email details .tabela { margin-top: 8px; }
+
+/* transferências entre equipes */
+.transferencias { margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+.transf-vazio { margin: 0 0 12px; }
+.aviso-transferencia { border-color: #fcd9a8; background: var(--laranja-fundo); }
+.link { background: none; border: 0; padding: 0; color: var(--primaria); cursor: pointer; font: inherit; text-decoration: underline; }
+
+/* painel de ocorrências — gráficos de série única (uma cor, sem legenda; texto nunca na cor da barra) */
+:root { --viz-serie: #257de0; --viz-grade: #e7e7e7; }
+.viz-cartao { margin-top: 14px; }
+.viz-barras li { display: block; }
+.viz-linha {
+  display: grid; grid-template-columns: minmax(0, 42%) minmax(40px, 1fr) auto; gap: 10px; align-items: center;
+  width: 100%; padding: 3px 4px; margin: -3px -4px; border: 0; background: none; font: inherit; color: var(--texto-2);
+  text-align: left; border-radius: 6px; box-sizing: content-box;
+}
+button.viz-linha { cursor: pointer; }
+button.viz-linha:hover, button.viz-linha:focus-visible { background: var(--superficie-2); outline: none; }
+.viz-linha .barra-rotulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viz-trilho { height: 12px; display: flex; align-items: center; }
+.viz-barra { display: block; height: 12px; min-width: 3px; background: var(--viz-serie); border-radius: 0 4px 4px 0; }
+.viz-apagado { opacity: 0.38; }
+
+.viz-colunas-caixa { padding: 8px 0 0 34px; }
+.viz-colunas { position: relative; display: flex; align-items: stretch; gap: 2px; height: 200px; padding-bottom: 22px; }
+.viz-grade { position: absolute; inset: 0 0 22px 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+.viz-tick { border-top: 1px solid var(--viz-grade); height: 0; position: relative; }
+.viz-tick em { position: absolute; right: calc(100% + 8px); top: -8px; font-style: normal; font-size: 11px; color: var(--suave); font-variant-numeric: tabular-nums; }
+.viz-coluna {
+  position: relative; flex: 1 1 0; min-width: 0; border: 0; padding: 0; background: none; cursor: default;
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+}
+.viz-coluna-barra { display: block; width: min(24px, 80%); min-height: 0; background: var(--viz-serie); border-radius: 4px 4px 0 0; }
+.viz-coluna:hover, .viz-foco { background: rgba(37, 125, 224, 0.07); outline: none; }
+.viz-coluna-rotulo { position: absolute; top: 100%; margin-top: 5px; font-size: 11px; color: var(--suave); white-space: nowrap; }
+.viz-tooltip {
+  position: absolute; top: 0; margin-left: 8px; z-index: 5; pointer-events: none; min-width: 180px;
+  background: var(--texto); color: #fff; border-radius: 8px; padding: 9px 11px; font-size: 12px; box-shadow: var(--sombra);
+}
+.viz-tooltip-linha { display: flex; justify-content: space-between; gap: 14px; margin-top: 3px; color: #cbd5e1; font-variant-numeric: tabular-nums; }
+.linha-clicavel { cursor: pointer; }
+.linha-clicavel:hover td { background: var(--superficie-2); }
+.linha-detalhe td { background: #fbfcfe; }
+.linha-detalhe p { margin: 0 0 6px; color: var(--texto-2); line-height: 1.5; }
+.relatorio { white-space: pre-wrap; font-size: 12.5px; max-height: 60vh; overflow: auto; background: var(--superficie-2); padding: 12px; border-radius: 8px; margin: 0; }
+@media (max-width: 720px) { .viz-colunas { height: 160px; } }
+.viz-tooltip-esq { transform: translateX(-100%); margin-left: -8px; }
+.viz-rotulo-inicio { left: 0; }
+.viz-rotulo-fim { right: 0; }
+.indicadores-6 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); }

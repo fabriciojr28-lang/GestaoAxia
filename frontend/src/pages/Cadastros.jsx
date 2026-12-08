@@ -2,17 +2,31 @@ import { useMemo, useState } from "react";
 import { api } from "../api";
 import { Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados } from "../components/ui";
 import { useApp } from "../contexto";
+import { dataBR } from "../util";
+
+const ATIVO_VAZIO = {
+  nome: "", numero: "", codigo: "", tipo_engenharia: "", tipo_ativo: "", uf: "", municipio: "", coordenador_id: "", em_uso: true,
+  efetivo: "", situacao_obra: "", situacao_tst: "", construtora: "", gestor_axia: "", telefone_gestor_axia: "",
+  gestor_fiscalizacao: "", telefone_fiscalizacao: "", tecnico_sst: "", inicio_obra: "", energizacao_prevista: "",
+  finalizacao_obra: "", observacoes: "",
+};
+const COR_OBRA = { EM_ANDAMENTO: "verde", RETIRADA_PENDENCIA: "amarela", PARALISADA: "vermelha", A_INICIAR: "azul", FINALIZADO: "neutra" };
 
 function FormAtivo({ inicial, aoSalvar, aoFechar }) {
   const { opcoes, listas } = useApp();
-  const [form, setForm] = useState(inicial);
+  const [form, setForm] = useState(() => {
+    const f = { ...ATIVO_VAZIO };
+    Object.entries(inicial).forEach(([k, v]) => { if (k in f) f[k] = v ?? ""; });
+    return { ...f, id: inicial.id, coordenador_id: inicial.coordenador_id ? String(inicial.coordenador_id) : "" };
+  });
   const [erro, setErro] = useState("");
   const muda = (c) => (v) => setForm((f) => ({ ...f, [c]: v }));
   async function salvar(e) {
     e.preventDefault();
     try {
       const { id, ...resto } = form;
-      const corpo = limparVazios(resto, ["coordenador_id"]);
+      const corpo = limparVazios(resto, ["coordenador_id", "efetivo", "inicio_obra", "energizacao_prevista", "finalizacao_obra"]);
+      if (corpo.efetivo !== null) corpo.efetivo = Number(corpo.efetivo);
       if (id) await api(`/ativos/${id}`, { method: "PUT", body: corpo });
       else await api("/ativos", { method: "POST", body: corpo });
       avisar("Ativo salvo.");
@@ -24,13 +38,30 @@ function FormAtivo({ inicial, aoSalvar, aoFechar }) {
   return (
     <form onSubmit={salvar} className="grade-form">
       <Campo rotulo="Nome do ativo / obra" largo><input value={form.nome} required onChange={(e) => muda("nome")(e.target.value)} /></Campo>
+      <Campo rotulo="Código (Matriz)"><input value={form.codigo} placeholder="AX-000" onChange={(e) => muda("codigo")(e.target.value)} /></Campo>
       <Campo rotulo="Nº do ativo"><input value={form.numero} onChange={(e) => muda("numero")(e.target.value)} /></Campo>
       <Campo rotulo="Tipo de engenharia"><Selecao valor={form.tipo_engenharia} aoMudar={muda("tipo_engenharia")} opcoes={opcoes.tipos_engenharia} vazio="Não informado" /></Campo>
+      <Campo rotulo="Tipo de ativo"><Selecao valor={form.tipo_ativo} aoMudar={muda("tipo_ativo")} opcoes={opcoes.tipos_ativo} vazio="Não informado" /></Campo>
       <Campo rotulo="UF"><Selecao valor={form.uf} aoMudar={muda("uf")} opcoes={opcoes.ufs} vazio="—" /></Campo>
-      <Campo rotulo="Município"><input value={form.municipio} onChange={(e) => muda("municipio")(e.target.value)} /></Campo>
-      <Campo rotulo="Coordenador técnico" dica="Quem for transferido para esta obra passa para a equipe deste coordenador">
+      <Campo rotulo="Município / cidade de apoio"><input value={form.municipio} onChange={(e) => muda("municipio")(e.target.value)} /></Campo>
+      <Campo rotulo="Coordenador técnico (engenheiro SST)" dica="Quem for transferido para esta obra passa para a equipe deste coordenador">
         <Selecao valor={form.coordenador_id} aoMudar={muda("coordenador_id")} opcoes={listas.coordenadores} vazio="Sem coordenador" />
       </Campo>
+      <Campo rotulo="Técnico(s) SST"><input value={form.tecnico_sst} onChange={(e) => muda("tecnico_sst")(e.target.value)} /></Campo>
+      <h4 className="campo-largo">Obra</h4>
+      <Campo rotulo="Situação da obra"><Selecao valor={form.situacao_obra} aoMudar={muda("situacao_obra")} opcoes={opcoes.situacoes_obra} vazio="Não informado" /></Campo>
+      <Campo rotulo="Situação TST"><Selecao valor={form.situacao_tst} aoMudar={muda("situacao_tst")} opcoes={opcoes.situacoes_tst} vazio="Não informado" /></Campo>
+      <Campo rotulo="Efetivo"><input type="number" min="0" value={form.efetivo} onChange={(e) => muda("efetivo")(e.target.value)} /></Campo>
+      <Campo rotulo="Construtora / montadora"><input value={form.construtora} onChange={(e) => muda("construtora")(e.target.value)} /></Campo>
+      <Campo rotulo="Início da obra"><input type="date" value={form.inicio_obra} onChange={(e) => muda("inicio_obra")(e.target.value)} /></Campo>
+      <Campo rotulo="Energização prevista"><input type="date" value={form.energizacao_prevista} onChange={(e) => muda("energizacao_prevista")(e.target.value)} /></Campo>
+      <Campo rotulo="Finalização da obra"><input type="date" value={form.finalizacao_obra} onChange={(e) => muda("finalizacao_obra")(e.target.value)} /></Campo>
+      <h4 className="campo-largo">Gestão</h4>
+      <Campo rotulo="Gestor Axia"><input value={form.gestor_axia} onChange={(e) => muda("gestor_axia")(e.target.value)} /></Campo>
+      <Campo rotulo="Telefone gestor Axia"><input value={form.telefone_gestor_axia} onChange={(e) => muda("telefone_gestor_axia")(e.target.value)} /></Campo>
+      <Campo rotulo="Gestor fiscalização"><input value={form.gestor_fiscalizacao} onChange={(e) => muda("gestor_fiscalizacao")(e.target.value)} /></Campo>
+      <Campo rotulo="Telefone fiscalização"><input value={form.telefone_fiscalizacao} onChange={(e) => muda("telefone_fiscalizacao")(e.target.value)} /></Campo>
+      <Campo rotulo="Observações" largo><textarea rows={2} value={form.observacoes} onChange={(e) => muda("observacoes")(e.target.value)} /></Campo>
       <label className="check"><input type="checkbox" checked={form.em_uso} onChange={(e) => muda("em_uso")(e.target.checked)} /> Em uso</label>
       <Erro>{erro}</Erro>
       <div className="acoes campo-largo">
@@ -83,7 +114,7 @@ function Ativos() {
     return c;
   }, [colabs.dados]);
   const termo = busca.trim().toUpperCase();
-  const itens = listas.ativos.filter((a) => !termo || a.nome.includes(termo) || a.municipio.includes(termo));
+  const itens = listas.ativos.filter((a) => !termo || a.nome.includes(termo) || a.municipio.includes(termo) || a.codigo.includes(termo));
   const atualizar = () => { setEditando(null); setMesclando(null); recarregarListas(); colabs.recarregar(); };
 
   async function excluir(a) {
@@ -100,10 +131,10 @@ function Ativos() {
   return (
     <>
       <div className="filtros">
-        <Campo rotulo="Buscar"><input type="search" value={busca} placeholder="Ativo ou município…" onChange={(e) => setBusca(e.target.value)} /></Campo>
+        <Campo rotulo="Buscar"><input type="search" value={busca} placeholder="Ativo, código ou município…" onChange={(e) => setBusca(e.target.value)} /></Campo>
         <div className="espaco" />
         {pode.editar && (
-          <button className="botao botao-primario" onClick={() => setEditando({ nome: "", numero: "", tipo_engenharia: "", uf: "", municipio: "", coordenador_id: "", em_uso: true })}>
+          <button className="botao botao-primario" onClick={() => setEditando({ ...ATIVO_VAZIO })}>
             + Novo ativo
           </button>
         )}
@@ -111,19 +142,22 @@ function Ativos() {
       <div className="tabela-caixa">
         <p className="chip-total">{itens.length} ativo(s)</p>
         <table className="tabela">
-          <thead><tr><th>Nº</th><th>Ativo / obra</th><th>Engenharia</th><th>UF</th><th>Município</th><th>Coordenador</th><th>Em campo</th><th aria-label="Ações" /></tr></thead>
+          <thead><tr><th>Código</th><th>Ativo / obra</th><th>Engenharia</th><th>UF</th><th>Município</th><th>Situação da obra</th><th>Efetivo</th><th>Energização</th><th>Coordenador</th><th>Em campo</th><th aria-label="Ações" /></tr></thead>
           <tbody>
             {itens.map((a) => (
               <tr key={a.id} className={a.em_uso ? "" : "linha-inativa"}>
-                <td className="suave">{a.numero}</td>
-                <td className="forte">{a.nome}</td>
+                <td className="suave nowrap" title={a.numero ? `Nº ${a.numero}` : undefined}>{a.codigo}</td>
+                <td className="forte" title={[a.construtora, a.tecnico_sst && `Técnico SST: ${a.tecnico_sst}`].filter(Boolean).join(" · ")}>{a.nome}</td>
                 <td>{opcoes.tipos_engenharia[a.tipo_engenharia] || ""}</td>
                 <td>{a.uf}</td><td>{a.municipio}</td>
+                <td>{a.situacao_obra && <Etiqueta tipo={COR_OBRA[a.situacao_obra]}>{opcoes.situacoes_obra?.[a.situacao_obra]}</Etiqueta>}</td>
+                <td>{a.efetivo ?? ""}</td>
+                <td className="nowrap">{a.energizacao_prevista ? dataBR(a.energizacao_prevista) : ""}</td>
                 <td>{a.coordenador?.nome || <span className="falta">—</span>}</td>
                 <td>{contagem[a.id] || ""}</td>
                 <td className="nowrap acoes-linha">
                   {pode.editar && (
-                    <button className="botao botao-pequeno" onClick={() => setEditando({ ...a, coordenador_id: a.coordenador_id ? String(a.coordenador_id) : "" })}>Editar</button>
+                    <button className="botao botao-pequeno" onClick={() => setEditando(a)}>Editar</button>
                   )}
                   {pode.admin && <button className="botao botao-pequeno" onClick={() => setMesclando(a)}>Mesclar</button>}
                   {pode.admin && <button className="botao botao-pequeno botao-perigo" onClick={() => excluir(a)}>×</button>}
@@ -245,9 +279,10 @@ export default function Cadastros() {
       </div>
       {aba === "ativos" && <Ativos />}
       {aba === "coord" && (
-        <ListaSimples caminho="/coordenadores" titulo="coordenador" novo={{ nome: "", apelido: "", em_atividade: true }} aoMudar={recarregarListas}
+        <ListaSimples caminho="/coordenadores" titulo="coordenador" novo={{ nome: "", apelido: "", email: "", em_atividade: true }} aoMudar={recarregarListas}
           extras={[
             { campo: "apelido", rotulo: "Nome curto", dica: "Como aparece nas planilhas antigas" },
+            { campo: "email", rotulo: "E-mail", dica: "Recebe os avisos de pendências. Mais de um: separe por vírgula" },
             { campo: "em_atividade", rotulo: "Em atividade", tipo: "bool", exibir: (v) => (v ? <Etiqueta tipo="verde">sim</Etiqueta> : <Etiqueta>não</Etiqueta>) },
           ]} />
       )}

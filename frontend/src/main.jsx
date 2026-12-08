@@ -9,7 +9,9 @@ import Colaboradores from "./pages/Colaboradores";
 import Fechamento from "./pages/Fechamento";
 import Login from "./pages/Login";
 import Movimentacoes from "./pages/Movimentacoes";
+import Ocorrencias from "./pages/Ocorrencias";
 import Painel from "./pages/Painel";
+import Pendencias from "./pages/Pendencias";
 import Pro from "./pages/Pro";
 import Usuarios from "./pages/Usuarios";
 import "./estilo.css";
@@ -25,8 +27,10 @@ function Rotas() {
         <Route index element={interno(<Painel />)} />
         <Route path="movimentacoes" element={<Movimentacoes />} />
         <Route path="colaboradores" element={<Colaboradores />} />
+        <Route path="pendencias" element={<Pendencias />} />
         <Route path="fechamento" element={interno(<Fechamento />)} />
         <Route path="pro" element={interno(<Pro />)} />
+        <Route path="ocorrencias" element={<Ocorrencias />} />
         <Route path="cadastros" element={interno(<Cadastros />)} />
         <Route path="usuarios" element={pode.admin ? <Usuarios /> : <Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to={pode.interno ? "/" : "/movimentacoes"} replace />} />

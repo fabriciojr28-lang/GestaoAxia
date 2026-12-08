@@ -31,6 +31,8 @@ export async function api(caminho, { method = "GET", body, params, form } = {}) 
   let corpo;
   if (form) {
     corpo = new URLSearchParams(form);
+  } else if (body instanceof FormData) {
+    corpo = body; // upload de arquivo: o navegador monta o multipart
   } else if (body !== undefined) {
     headers["Content-Type"] = "application/json";
     corpo = JSON.stringify(body);

@@ -28,6 +28,12 @@ def opcoes(_=Depends(usuario_atual)):
         "tipos_com_destino": sorted(m.TIPOS_COM_DESTINO),
         "status_fechamento": m.STATUS_FECHAMENTO,
         "situacoes_doc": m.SITUACOES_DOC,
+        "situacoes_obra": m.SITUACOES_OBRA,
+        "situacoes_tst": m.SITUACOES_TST,
+        "tipos_ativo": m.TIPOS_ATIVO,
+        "categorias_pendencia": m.CATEGORIAS_PENDENCIA,
+        "status_pendencia": m.STATUS_PENDENCIA,
+        "status_transferencia": m.STATUS_TRANSFERENCIA,
         "documentos_pro": m.DOCUMENTOS_PRO,
     }
 

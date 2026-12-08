@@ -78,17 +78,59 @@ def test_coordenador_so_ve_e_lanca_para_sua_equipe(client, admin):
     assert client.get(f"/api/colaboradores/{p2['id']}", headers=rafael).status_code == 404
 
 
-def test_transferencia_muda_equipe_do_colaborador(client, admin):
-    c1, c2, _, a2, p1, _ = _base(client, admin)
+def test_transferencia_entre_equipes_exige_aprovacao_do_destino(client, admin):
+    c1, c2, a1, a2, p1, _ = _base(client, admin)
     rafael = _criar_login_coordenador(client, admin, c1["id"])
+    helder = _criar_login_coordenador(client, admin, c2["id"], email="helder@teste.com")
     hoje = date.today().isoformat()
-    r = client.post("/api/movimentacoes", json={"colaborador_id": p1["id"], "tipo": "TRANSFERIDO",
-                                                "ativo_id": a2["id"], "data_inicio": hoje}, headers=rafael)
+    corpo = {"colaborador_id": p1["id"], "tipo": "TRANSFERIDO", "ativo_id": a2["id"], "data_inicio": hoje}
+
+    # direto não pode: a obra é de outra equipe
+    direto = client.post("/api/movimentacoes", json=corpo, headers=rafael)
+    assert direto.status_code == 409 and "solicitação" in direto.json()["detail"]
+    # dentro da própria equipe continua direto
+    assert client.post("/api/movimentacoes", json={**corpo, "ativo_id": a1["id"]}, headers=rafael).status_code == 201
+
+    r = client.post("/api/transferencias", json={**corpo, "observacoes": "reforço na obra"}, headers=rafael)
     assert r.status_code == 201, r.text
+    t = r.json()
+    assert (t["coordenador_origem_id"], t["coordenador_destino_id"], t["status"]) == (c1["id"], c2["id"], "PENDENTE")
+    assert client.post("/api/transferencias", json=corpo, headers=rafael).status_code == 409  # um pedido por vez
+    assert client.get(f"/api/colaboradores/{p1['id']}", headers=admin).json()["coordenador"]["id"] == c1["id"]
+
+    # vira pendência do coordenador de destino
+    transf_pend = lambda: client.get("/api/pendencias", params={"categoria": "TRANSFERENCIA"}, headers=helder).json()
+    assert len(transf_pend()) == 1 and "ANA LOPES" in transf_pend()[0]["titulo"]
+    # quem pediu não aprova; o destino aprova
+    assert client.post(f"/api/transferencias/{t['id']}/aprovar", json={}, headers=rafael).status_code == 403
+    ok = client.post(f"/api/transferencias/{t['id']}/aprovar", json={}, headers=helder)
+    assert ok.status_code == 200 and ok.json()["status"] == "APROVADA", ok.text
     colab = client.get(f"/api/colaboradores/{p1['id']}", headers=admin).json()
     assert colab["ativo_atual"]["id"] == a2["id"] and colab["coordenador"]["id"] == c2["id"]
-    # quem lançou continua vendo o próprio lançamento
-    assert len(client.get("/api/movimentacoes", headers=rafael).json()) == 1
+    assert transf_pend() == []
+
+    # quem pediu continua vendo a movimentação, mas não altera a transferência aprovada
+    movs = client.get("/api/movimentacoes", headers=rafael).json()
+    transf = next(x for x in movs if x["tipo"] == "TRANSFERIDO")
+    assert transf["criado_por_nome"] == "Rafael"
+    assert client.delete(f"/api/movimentacoes/{transf['id']}", headers=rafael).status_code == 403
+    # agora a pessoa é do Helder
+    assert [c["nome"] for c in client.get("/api/colaboradores", headers=helder).json()] == ["ALINE PAULO", "ANA LOPES"]
+
+
+def test_transferencia_recusada_mantem_equipe(client, admin):
+    c1, c2, _, a2, p1, _ = _base(client, admin)
+    rafael = _criar_login_coordenador(client, admin, c1["id"])
+    helder = _criar_login_coordenador(client, admin, c2["id"], email="helder@teste.com")
+    t = client.post("/api/transferencias", json={"colaborador_id": p1["id"], "ativo_id": a2["id"],
+                                                 "data_inicio": date.today().isoformat()}, headers=rafael).json()
+    assert client.post(f"/api/transferencias/{t['id']}/recusar", json={"motivo": ""}, headers=helder).status_code == 422
+    r = client.post(f"/api/transferencias/{t['id']}/recusar", json={"motivo": "Equipe completa"}, headers=helder)
+    assert r.status_code == 200 and r.json()["status"] == "RECUSADA"
+    assert client.get(f"/api/colaboradores/{p1['id']}", headers=admin).json()["coordenador"]["id"] == c1["id"]
+    assert client.get("/api/movimentacoes", headers=rafael).json() == []
+    historico = client.get("/api/transferencias", params={"status": "TODAS"}, headers=rafael).json()
+    assert [(x["status"], x["resposta"]) for x in historico] == [("RECUSADA", "Equipe completa")]
 
 
 def test_fechamento_calcula_dias_e_mes_fechado_bloqueia(client, admin):
