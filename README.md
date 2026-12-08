@@ -119,6 +119,18 @@ python -m app.importar_colaboradores --pasta ..           # simula
 python -m app.importar_colaboradores --pasta .. --gravar  # aplica
 ```
 
+### Ligar técnicos a ativo e coordenador pela Matriz
+
+A coluna **TÉCNICO SST** da Gestão de Ativos diz quem está em cada obra. O sistema usa essa coluna para
+preencher **ativo atual** e **coordenador** de quem está em branco (o coordenador vem do dono do ativo):
+
+- automaticamente, ao importar a Gestão de Ativos e o EFETIVO;
+- na hora, pelo botão **Vincular pela Matriz de ativos** em Colaboradores;
+- pela linha de comando: `python -m app.vincular_equipe [--gravar]`.
+
+O que já está preenchido e diverge da Matriz não é trocado: aparece no relatório para conferir. Técnico listado em
+mais de uma obra recebe só o coordenador (se for o mesmo); obras fora de uso ou com TST desmobilizado não contam.
+
 ## Painel de ocorrências
 
 A aba **Ocorrências** (Visão geral) mostra quase acidentes, acidentes e desvios críticos a partir do

@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import importar_ativos, importar_colaboradores, importar_pro
+from ..vincular_equipe import vincular_pela_matriz
 from .. import models as m
 from ..db import get_db
 from ..pendencias import atualizar_pendencias, utc
@@ -17,7 +18,7 @@ router = APIRouter(prefix="/api/importacoes", tags=["importações"])
 TAMANHO_MAXIMO = 20 * 1024 * 1024
 
 
-TIPOS = {"ativos", "pro", "ocorrencias", "efetivo", "faturamento"}
+TIPOS = {"ativos", "pro", "ocorrencias", "efetivo", "faturamento", "equipe"}
 
 
 def registrar(db: Session, tipo: str, nome: str, usuario: m.Usuario, relatorio: list[str]):
@@ -60,11 +61,21 @@ def _aplicar(db: Session, arquivo: UploadFile, sincronizar, descricao: str, tipo
     return {"relatorio": relatorio}
 
 
+def _pendencias(db: Session) -> str:
+    pend = atualizar_pendencias(db)
+    return f"Pendências: {pend['novas']} nova(s), {pend['reabertas']} reaberta(s), {pend['resolvidas']} resolvida(s)"
+
+
 def _ativos(db: Session, arquivo) -> list[str]:
     relatorio = importar_ativos.sincronizar(db, arquivo)
-    pend = atualizar_pendencias(db)
-    return relatorio + ["", f"Pendências: {pend['novas']} nova(s), {pend['reabertas']} reaberta(s), "
-                            f"{pend['resolvidas']} resolvida(s)"]
+    equipe = vincular_pela_matriz(db)
+    return relatorio + ["", "— Técnicos ligados pela Matriz —", *equipe, "", _pendencias(db)]
+
+
+def _efetivo(db: Session, arquivo) -> list[str]:
+    relatorio = importar_colaboradores.sincronizar_efetivo(db, arquivo)
+    equipe = vincular_pela_matriz(db)  # completa quem o EFETIVO deixou sem ativo/coordenador
+    return relatorio + ["", "— Técnicos ligados pela Matriz de ativos —", *equipe, "", _pendencias(db)]
 
 
 @router.post("/ativos")
@@ -82,7 +93,7 @@ def importar_pro_planilha(arquivo: UploadFile = File(...), u=Depends(pode_editar
 @router.post("/efetivo")
 def importar_efetivo_planilha(arquivo: UploadFile = File(...), u=Depends(pode_editar), db: Session = Depends(get_db)):
     """Planilha EFETIVO SST BV: dados pessoais e funcionais dos colaboradores."""
-    return _aplicar(db, arquivo, importar_colaboradores.sincronizar_efetivo, "planilha EFETIVO SST BV", "efetivo", u)
+    return _aplicar(db, arquivo, _efetivo, "planilha EFETIVO SST BV", "efetivo", u)
 
 
 @router.post("/faturamento")
@@ -90,3 +101,12 @@ def importar_faturamento_planilha(arquivo: UploadFile = File(...), u=Depends(pod
     """Planilha Faturamento Movimentação Mensal: veículo/hospedagem (FECHAMENTO MENSAL) e movimentações."""
     return _aplicar(db, arquivo, importar_colaboradores.sincronizar_faturamento,
                     "planilha Faturamento Movimentação Mensal", "faturamento", u)
+
+
+@router.post("/vincular-equipe")
+def vincular_equipe(u=Depends(pode_editar), db: Session = Depends(get_db)):
+    """Liga técnicos sem ativo/coordenador pela coluna TÉCNICO SST da Matriz já importada (sem planilha)."""
+    relatorio = [*vincular_pela_matriz(db), "", _pendencias(db)]
+    registrar(db, "equipe", "Matriz de ativos (no sistema)", u, relatorio)
+    db.commit()
+    return {"relatorio": relatorio}

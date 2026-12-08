@@ -237,3 +237,32 @@ def test_equipe_do_coordenador_inclui_quem_esta_nos_ativos_dele(client, admin):
                                                   "data_inicio": "2026-12-01", "data_fim": "2026-12-05"},
                        headers=coord).status_code == 403
     assert do_cadastro["id"]
+
+
+def test_vincula_tecnicos_pela_matriz(client, admin):
+    a = client.post("/api/coordenadores", json={"nome": "Coordenador A"}, headers=admin).json()
+    b = client.post("/api/coordenadores", json={"nome": "Coordenador B"}, headers=admin).json()
+    ativo = lambda nome, coord, tec, **x: client.post("/api/ativos", json={  # noqa: E731
+        "nome": nome, "coordenador_id": coord, "tecnico_sst": tec, **x}, headers=admin).json()
+    alfa = ativo("SE Alfa", a["id"], "Joao Paulo Quintela / Maria Souza Lima")
+    ativo("SE Beta", a["id"], "Carlos Dias Rocha")
+    ativo("SE Gama", a["id"], "Carlos Dias Rocha")
+    ativo("SE Antiga", b["id"], "Pedro Alves Neto", situacao_tst="DESMOBILIZADO")
+    colab = lambda nome, **x: client.post("/api/colaboradores", json={"nome": nome, **x}, headers=admin).json()  # noqa: E731
+    joao = colab("Joao Paulo Rodrigues Quintela")   # nome mais completo no cadastro
+    maria = colab("Maria Souza Lima", coordenador_id=b["id"])  # coordenador já preenchido: fica
+    carlos = colab("Carlos Dias Rocha")              # em duas obras do mesmo coordenador
+    pedro = colab("Pedro Alves Neto")                # só em obra com TST desmobilizado
+
+    r = client.post("/api/importacoes/vincular-equipe", headers=admin)
+    assert r.status_code == 200, r.text
+    rel = "\n".join(r.json()["relatorio"])
+    ver = lambda c: client.get(f"/api/colaboradores/{c['id']}", headers=admin).json()  # noqa: E731
+    assert (ver(joao)["ativo_atual_id"], ver(joao)["coordenador_id"]) == (alfa["id"], a["id"])
+    assert (ver(maria)["ativo_atual_id"], ver(maria)["coordenador_id"]) == (alfa["id"], b["id"])
+    assert (ver(carlos)["ativo_atual_id"], ver(carlos)["coordenador_id"]) == (None, a["id"])
+    assert (ver(pedro)["ativo_atual_id"], ver(pedro)["coordenador_id"]) == (None, None)
+    assert "CARLOS DIAS ROCHA: SE BETA, SE GAMA" in rel
+    assert client.get("/api/importacoes/ultima", params={"tipo": "equipe"}, headers=admin).json()["usuario"]
+    # rodar de novo não muda nada
+    assert "Ativo atual preenchido: 0" in client.post("/api/importacoes/vincular-equipe", headers=admin).json()["relatorio"]

@@ -138,6 +138,21 @@ export default function Colaboradores() {
   const [editando, setEditando] = useState(null);
   const { dados, erro, carregando, recarregar } = useDados("/colaboradores", filtros);
   const muda = (campo) => (v) => setFiltros((f) => ({ ...f, [campo]: v }));
+  const [vinculando, setVinculando] = useState(false);
+  const [relatorioVinculo, setRelatorioVinculo] = useState(null);
+
+  async function vincularPelaMatriz() {
+    setVinculando(true);
+    try {
+      const r = await api("/importacoes/vincular-equipe", { method: "POST" });
+      setRelatorioVinculo(r.relatorio);
+      recarregar();
+    } catch (e) {
+      avisar(e.message, "erro");
+    } finally {
+      setVinculando(false);
+    }
+  }
 
   async function excluir(c) {
     if (!confirmar(`Excluir ${c.nome}? Só é possível se não houver movimentações. Para quem saiu, prefira "Desmobilizado".`)) return;
@@ -160,14 +175,25 @@ export default function Colaboradores() {
             : "Cadastro único do efetivo SST — substitui a planilha EFETIVO."}</p>
         </div>
         {pode.editar && (
-          <button className="botao botao-primario" onClick={() => setEditando({ ...VAZIO })}>+ Novo colaborador</button>
+          <div className="acoes">
+            <button className="botao" disabled={vinculando} onClick={vincularPelaMatriz}
+              title="Preenche ativo e coordenador de quem está em branco, pela coluna TÉCNICO SST da Matriz de ativos">
+              {vinculando ? "Vinculando…" : "Vincular pela Matriz de ativos"}
+            </button>
+            <button className="botao botao-primario" onClick={() => setEditando({ ...VAZIO })}>+ Novo colaborador</button>
+          </div>
         )}
       </header>
+
+      <Modal titulo="Técnicos ligados pela Matriz de ativos" aberto={Boolean(relatorioVinculo)}
+        aoFechar={() => setRelatorioVinculo(null)} largura={620}>
+        <pre className="relatorio">{relatorioVinculo?.join("\n")}</pre>
+      </Modal>
 
       {pode.editar && (
         <div className="grade-2 importacoes">
           <PainelImportacao tipo="efetivo" caminho="/importacoes/efetivo" titulo="Atualizar cadastros pelo EFETIVO"
-            descricao="Planilha EFETIVO SST BV: nome, CPF, matrícula, função, e-mails, telefones, cidade, admissão/demissão, situação e férias programadas. Cadastra quem é novo; célula vazia não apaga dado. Equipe e obra só são preenchidas se estiverem vazias."
+            descricao="Planilha EFETIVO SST BV: nome, CPF, matrícula, função, e-mails, telefones, cidade, admissão/demissão, situação e férias programadas. Cadastra quem é novo; célula vazia não apaga dado. Equipe e obra só são preenchidas se estiverem vazias; quem ficar sem elas é completado pela Matriz de ativos."
             aoConcluir={() => { recarregar(); recarregarListas(); }} />
           <PainelImportacao tipo="faturamento" caminho="/importacoes/faturamento" titulo="Atualizar pelo Faturamento"
             descricao="Planilha Faturamento Movimentação Mensal. Aba FECHAMENTO MENSAL: veículo (V0–V4) e hospedagem (H0–H2) de cada colaborador. Aba MOVIMENTAÇÃO: histórico de obra, folga, férias, transferências e afastamentos, sem duplicar o que já existe."
