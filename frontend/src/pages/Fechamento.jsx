@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { api, baixar } from "../api";
 import { Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados } from "../components/ui";
 import { useApp } from "../contexto";
+import { SeletorVisao, useVisao } from "../components/Graficos";
+import { DashFechamento } from "../components/Dashboards";
 import { dataBR, mesAtualISO, mesBR } from "../util";
 
 const COR = { MOBILIZADO_OBRA: "verde", FOLGA: "amarela", FERIAS: "amarela", AFASTADO: "laranja", TRANSFERIDO: "azul", DESMOBILIZADO: "vermelha", PENDENTE: "neutra" };
@@ -60,6 +62,7 @@ export default function Fechamento() {
   const [editando, setEditando] = useState(null);
   const { dados, erro, carregando, recarregar } = useDados("/fechamento", { mes });
   const bloqueado = dados?.fechado && !pode.admin;
+  const [visao, setVisao] = useVisao("fechamento", "dashboard");
 
   const linhas = useMemo(() => {
     const termo = busca.trim().toUpperCase();
@@ -103,6 +106,7 @@ export default function Fechamento() {
         </div>
       </header>
 
+      <SeletorVisao visao={visao} aoMudar={setVisao} />
       <div className="filtros">
         <Campo rotulo="Mês">
           <input type="month" value={mes.slice(0, 7)} onChange={(e) => e.target.value && setMes(`${e.target.value}-01`)} />
@@ -118,6 +122,8 @@ export default function Fechamento() {
           Ainda não há fechamento para {mesBR(mes)}.
           {pode.editar && <> Clique em <strong>Gerar / atualizar do mês</strong> para montar a partir do efetivo e das movimentações.</>}
         </Vazio>
+      ) : visao === "dashboard" ? (
+        <DashFechamento linhas={linhas} opcoes={opcoes} />
       ) : (
         <div className="tabela-caixa">
           <p className="chip-total">{linhas.length} profissional(is)</p>

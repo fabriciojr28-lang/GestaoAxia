@@ -4,6 +4,8 @@ import { api } from "../api";
 import { PainelImportacao } from "../components/Importar";
 import { Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados } from "../components/ui";
 import { useApp } from "../contexto";
+import { SeletorVisao, useVisao } from "../components/Graficos";
+import { DashPro } from "../components/Dashboards";
 import { dataBR, hojeISO, pct } from "../util";
 
 const COR_DOC = { OK: "verde", PENDENTE: "laranja", A_VALIDAR: "amarela", NA: "neutra" };
@@ -82,6 +84,7 @@ export default function Pro() {
   const [editando, setEditando] = useState(null);
   const { dados, erro, carregando, recarregar } = useDados("/pro", filtros);
   const contratadas = useDados("/contratadas");
+  const [visao, setVisao] = useVisao("pro", "dashboard");
   const muda = (c) => (v) => setFiltros((f) => ({ ...f, [c]: v }));
 
   const paraForm = (r) => {
@@ -118,6 +121,7 @@ export default function Pro() {
           aoConcluir={recarregar} />
       )}
 
+      <SeletorVisao visao={visao} aoMudar={setVisao} />
       <div className="filtros">
         <Campo rotulo="Atividade"><input type="search" placeholder="Buscar…" value={filtros.q} onChange={(e) => muda("q")(e.target.value)} /></Campo>
         <Campo rotulo="Ativo"><Selecao valor={filtros.ativo_id} aoMudar={muda("ativo_id")} opcoes={listas.ativos} vazio="Todos" /></Campo>
@@ -131,7 +135,8 @@ export default function Pro() {
       </div>
 
       <Erro>{erro}</Erro>
-      {carregando && !dados ? <Carregando /> : !dados?.length ? <Vazio>Nenhum registro encontrado.</Vazio> : (
+      {carregando && !dados ? <Carregando /> : !dados?.length ? <Vazio>Nenhum registro encontrado.</Vazio>
+        : visao === "dashboard" ? <DashPro lista={dados} opcoes={opcoes} /> : (
         <div className="tabela-caixa">
           <p className="chip-total">{dados.length} registro(s)</p>
           <table className="tabela">

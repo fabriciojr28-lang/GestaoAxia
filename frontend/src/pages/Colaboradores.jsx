@@ -6,6 +6,8 @@ import {
   Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados,
 } from "../components/ui";
 import { useApp } from "../contexto";
+import { SeletorVisao, useVisao } from "../components/Graficos";
+import { DashColaboradores } from "../components/Dashboards";
 import { dataBR } from "../util";
 
 const COR_SITUACAO = { MOBILIZADO: "verde", FOLGA: "amarela", FERIAS: "amarela", AFASTADO: "laranja", DESMOBILIZADO: "vermelha" };
@@ -145,6 +147,7 @@ export default function Colaboradores() {
   });
   const [editando, setEditando] = useState(null);
   const { dados, erro, carregando, recarregar } = useDados("/colaboradores", filtros);
+  const [visao, setVisao] = useVisao("colaboradores", "dashboard");
   const muda = (campo) => (v) => setFiltros((f) => ({ ...f, [campo]: v }));
   const [vinculando, setVinculando] = useState(false);
   const [relatorioVinculo, setRelatorioVinculo] = useState(null);
@@ -211,6 +214,7 @@ export default function Colaboradores() {
         </div>
       )}
 
+      <SeletorVisao visao={visao} aoMudar={setVisao} />
       <div className="filtros">
         <Campo rotulo="Buscar">
           <input type="search" placeholder="Nome, CPF ou matrícula…" value={filtros.q} onChange={(e) => muda("q")(e.target.value)} />
@@ -235,7 +239,8 @@ export default function Colaboradores() {
       </div>
 
       <Erro>{erro}</Erro>
-      {carregando && !dados ? <Carregando /> : !dados?.length ? <Vazio>Nenhum colaborador encontrado.</Vazio> : (
+      {carregando && !dados ? <Carregando /> : !dados?.length ? <Vazio>Nenhum colaborador encontrado.</Vazio>
+        : visao === "dashboard" ? <DashColaboradores lista={dados} opcoes={opcoes} /> : (
         <div className="tabela-caixa">
           <p className="chip-total">{dados.length} colaborador(es)</p>
           <table className="tabela">

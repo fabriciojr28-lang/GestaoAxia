@@ -5,6 +5,8 @@ import {
   Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados,
 } from "../components/ui";
 import { useApp } from "../contexto";
+import { SeletorVisao, useVisao } from "../components/Graficos";
+import { DashMovimentacoes } from "../components/Dashboards";
 import { dataBR, hojeISO, mesAtualISO, mesBR } from "../util";
 
 const COR_TIPO = {
@@ -219,6 +221,7 @@ export default function Movimentacoes() {
   const filtros = { mes, tipo, coordenador_id: coord, q: busca };
   const { dados, erro, carregando, recarregar } = useDados("/movimentacoes", filtros);
   const colabs = useDados("/colaboradores");
+  const [visao, setVisao] = useVisao("movimentacoes", "dashboard");
 
   const resumo = useMemo(() => {
     const cont = {};
@@ -268,6 +271,7 @@ export default function Movimentacoes() {
           aoConcluir={() => { recarregar(); colabs.recarregar(); }} />
       )}
 
+      <SeletorVisao visao={visao} aoMudar={setVisao} />
       <div className="filtros">
         <Campo rotulo="Mês">
           <div className="linha">
@@ -303,6 +307,8 @@ export default function Movimentacoes() {
         <Carregando />
       ) : !dados?.length ? (
         <Vazio>Nenhuma movimentação encontrada com esses filtros.</Vazio>
+      ) : visao === "dashboard" ? (
+        <DashMovimentacoes lista={dados} opcoes={opcoes} />
       ) : (
         <div className="tabela-caixa">
           <table className="tabela">

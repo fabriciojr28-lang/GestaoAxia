@@ -3,8 +3,9 @@ import { api } from "../api";
 import { PainelImportacao } from "../components/Importar";
 import { Busca, Campo, Carregando, Erro, Etiqueta, Selecao, Vazio, avisar, useDados } from "../components/ui";
 import { useApp } from "../contexto";
+import { SeletorVisao, useVisao } from "../components/Graficos";
 import { dataBR, hojeISO, num } from "../util";
-import { Barras, Indicador, contar } from "./Ocorrencias";
+import { Barras, Indicador, contar } from "../components/Graficos";
 
 const CRITICIDADES = ["Alto", "Moderado", "Baixo"];
 const COR_CRITICIDADE = { Alto: "vermelha", Moderado: "laranja", Baixo: "neutra" };
@@ -154,6 +155,7 @@ export default function PlanoAcao() {
   const [busca, setBusca] = useState("");
   const [aberta, setAberta] = useState(null);
   const [limite, setLimite] = useState(40);
+  const [visao, setVisao] = useVisao("plano_acao", "dashboard");
   const podeEditar = pode.editar || pode.coordenador;
   const troca = (campo) => (v) => setF((x) => ({ ...x, [campo]: v }));
   const alterna = (campo) => (v) => setF((x) => ({ ...x, [campo]: x[campo] === v ? "" : v }));
@@ -211,6 +213,7 @@ export default function PlanoAcao() {
         </>
       )}
 
+      <SeletorVisao visao={visao} aoMudar={setVisao} />
       <div className="filtros">
         <Campo rotulo="Status"><Selecao valor={status} aoMudar={setStatus} opcoes={FILTRO_STATUS} vazio={null} /></Campo>
         <Campo rotulo="Criticidade"><Selecao valor={f.criticidade} aoMudar={troca("criticidade")} opcoes={CRITICIDADES} vazio="Todas" /></Campo>
@@ -233,6 +236,7 @@ export default function PlanoAcao() {
         </Vazio>
       ) : (
         <>
+          {visao === "dashboard" && (<>
           <div className="indicadores indicadores-6">
             <Indicador rotulo="Em aberto" valor={num(abertos.length)}
               detalhe={`${num(abertos.filter((p) => p.status === "EXECUCAO").length)} em execução`} />
@@ -281,6 +285,9 @@ export default function PlanoAcao() {
           </div>
 
           {!pode.coordenador && <PorCoordenador lista={filtrados} />}
+          </>)}
+
+          {visao === "lista" && (<>
 
           <h2 className="secao-titulo">Lista de planos</h2>
           <div className="filtros">
@@ -340,6 +347,7 @@ export default function PlanoAcao() {
               )}
             </div>
           )}
+          </>)}
         </>
       )}
     </section>

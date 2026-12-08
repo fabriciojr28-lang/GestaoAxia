@@ -2,6 +2,8 @@ import { useState } from "react";
 import { api } from "../api";
 import { Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados } from "../components/ui";
 import { useApp } from "../contexto";
+import { SeletorVisao, useVisao } from "../components/Graficos";
+import { DashPendencias } from "../components/Dashboards";
 import { dataBR, hojeISO } from "../util";
 
 const COR_STATUS = { ABERTA: "laranja", RESOLVIDA: "verde", IGNORADA: "neutra" };
@@ -168,6 +170,7 @@ export default function Pendencias() {
   const lista = useDados("/pendencias", { status, coordenador_id: coordenador, categoria });
   const situacao = useDados(pode.interno ? "/pendencias/situacao" : null);
   const podeResolver = pode.editar || pode.coordenador;
+  const [visao, setVisao] = useVisao("pendencias", "dashboard");
 
   const atualizar = () => { setEditando(null); setResolvendo(null); lista.recarregar(); if (pode.interno) situacao.recarregar(); };
   const termo = busca.trim().toUpperCase();
@@ -230,6 +233,7 @@ export default function Pendencias() {
 
       {pode.interno && <SituacaoEmail situacao={situacao.dados} aoVerificar={verificar} verificando={verificando} />}
 
+      <SeletorVisao visao={visao} aoMudar={setVisao} />
       <div className="filtros">
         <Campo rotulo="Situação"><Selecao valor={status} aoMudar={setStatus} opcoes={{ ...opcoes.status_pendencia, TODAS: "Todas" }} vazio={null} /></Campo>
         {!pode.coordenador && (
@@ -242,6 +246,8 @@ export default function Pendencias() {
       {lista.carregando && !lista.dados ? <Carregando /> : <Erro>{lista.erro}</Erro>}
       {lista.dados && (itens.length === 0 ? (
         <Vazio>{status === "ABERTA" ? "Nenhuma pendência em aberto." : "Nenhuma pendência encontrada."}</Vazio>
+      ) : visao === "dashboard" ? (
+        <DashPendencias lista={itens} opcoes={opcoes} />
       ) : (
         <div className="tabela-caixa">
           <p className="chip-total">{itens.length} pendência(s)</p>

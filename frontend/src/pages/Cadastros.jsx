@@ -3,6 +3,8 @@ import { api } from "../api";
 import { PainelImportacao } from "../components/Importar";
 import { Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados } from "../components/ui";
 import { useApp } from "../contexto";
+import { SeletorVisao, useVisao } from "../components/Graficos";
+import { DashAtivos } from "../components/Dashboards";
 import { dataBR } from "../util";
 
 const ATIVO_VAZIO = {
@@ -112,6 +114,7 @@ function Ativos() {
   const [editando, setEditando] = useState(null);
   const [mesclando, setMesclando] = useState(null);
   const colabs = useDados("/colaboradores");
+  const [visao, setVisao] = useVisao("ativos", "dashboard");
   const contagem = useMemo(() => {
     const c = {};
     (colabs.dados || []).forEach((x) => x.ativo_atual_id && x.situacao !== "DESMOBILIZADO" && (c[x.ativo_atual_id] = (c[x.ativo_atual_id] || 0) + 1));
@@ -135,6 +138,7 @@ function Ativos() {
 
   return (
     <>
+      <SeletorVisao visao={visao} aoMudar={setVisao} />
       <div className="filtros">
         <Campo rotulo="Buscar"><input type="search" value={busca} placeholder="Ativo, código ou município…" onChange={(e) => setBusca(e.target.value)} /></Campo>
         <div className="espaco" />
@@ -144,6 +148,7 @@ function Ativos() {
           </button>
         )}
       </div>
+      {visao === "dashboard" ? <DashAtivos ativos={itens} tecnicos={contagem} opcoes={opcoes} /> : (
       <div className="tabela-caixa">
         <p className="chip-total">{itens.length} ativo(s)</p>
         <table className="tabela">
@@ -172,6 +177,7 @@ function Ativos() {
           </tbody>
         </table>
       </div>
+      )}
       <Modal titulo={editando?.id ? "Editar ativo" : "Novo ativo"} aberto={Boolean(editando)} aoFechar={() => setEditando(null)}>
         {editando && <FormAtivo inicial={editando} aoFechar={() => setEditando(null)} aoSalvar={atualizar} />}
       </Modal>

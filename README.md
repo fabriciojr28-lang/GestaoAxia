@@ -135,6 +135,13 @@ preencher **ativo atual** e **coordenador** de quem está em branco (o coordenad
 O que já está preenchido e diverge da Matriz não é trocado: aparece no relatório para conferir. Técnico listado em
 mais de uma obra recebe só o coordenador (se for o mesmo); obras fora de uso ou com TST desmobilizado não contam.
 
+## Dashboards em cada aba
+
+Colaboradores, Ativos / obras, Evidências do PRO, Movimentações, Pendências, Fechamento mensal e Plano de Ação têm
+um seletor **Dashboard | Lista** no topo. O dashboard usa os mesmos dados e filtros da lista (o coordenador vê só a
+parte dele) e a escolha fica guardada por aba no navegador. Gráficos e indicadores ficam em
+`frontend/src/components/Graficos.jsx` e `Dashboards.jsx`.
+
 ## Plano de Ação
 
 Aba **Plano de Ação**: painel com filtros (status, criticidade, prazo, coordenador, ativo, contratada, origem),
