@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../api";
 
 /** Carrega dados da API e expõe recarregar(); refaz quando deps mudam. */
@@ -54,11 +55,18 @@ export function Modal({ titulo, aberto, aoFechar, children, largura = 640, rodap
     if (!aberto) return undefined;
     const esc = (e) => e.key === "Escape" && aoFechar();
     document.addEventListener("keydown", esc);
-    ref.current?.querySelector("input,select,textarea")?.focus();
-    return () => document.removeEventListener("keydown", esc);
+    ref.current?.querySelector("input:not(:disabled),select:not(:disabled),textarea:not(:disabled)")?.focus({ preventScroll: true });
+    // a página de trás não rola enquanto o formulário está aberto: a rolagem fica dentro dele
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", esc);
+      document.body.style.overflow = antes;
+    };
   }, [aberto, aoFechar]);
   if (!aberto) return null;
-  return (
+  // renderizado direto no <body>: nada da página consegue cortar ou prender a janela
+  return createPortal(
     <div className="modal-fundo" onMouseDown={(e) => e.target === e.currentTarget && aoFechar()}>
       <div className="modal" style={{ maxWidth: largura }} ref={ref} role="dialog" aria-modal="true">
         <header className="modal-topo">
@@ -70,7 +78,8 @@ export function Modal({ titulo, aberto, aoFechar, children, largura = 640, rodap
         <div className="modal-corpo">{children}</div>
         {rodape && <footer className="modal-rodape">{rodape}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -169,4 +178,11 @@ export function limparVazios(obj, campos) {
     else if (c.endsWith("_id") && copia[c] !== null) copia[c] = Number(copia[c]);
   });
   return copia;
+}
+
+/** Trabalhadores da obra por técnico SST mobilizado; obra com efetivo e sem técnico ganha alerta com texto. */
+export function PorTecnico({ efetivo, tecnicos }) {
+  if (!efetivo) return <span className="suave">efetivo não informado</span>;
+  if (!tecnicos) return <Etiqueta tipo="vermelha" titulo="Obra com efetivo e nenhum técnico SST mobilizado no sistema">⚠ sem técnico</Etiqueta>;
+  return <span className="celula-valor">{Math.round(efetivo / tecnicos).toLocaleString("pt-BR")} por técnico</span>;
 }

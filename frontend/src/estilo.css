@@ -308,13 +308,23 @@ textarea { resize: vertical; }
    ===================================================================== */
 .modal-fundo {
   position: fixed; inset: 0; background: rgba(2, 6, 23, 0.55); backdrop-filter: blur(4px);
-  display: grid; place-items: start center; padding: 5vh 16px; z-index: 60; overflow-y: auto; overflow-x: hidden;
+  display: grid; place-items: center; padding: 3vh 16px; z-index: 60; overflow: hidden;
 }
-.modal { background: var(--superficie); border-radius: 18px; width: 100%; box-shadow: var(--sombra-forte); border: 1px solid var(--borda); animation: surgir 0.16s ease-out; }
+/* a janela nunca passa da altura da tela: título fixo em cima, conteúdo rola por dentro, botões fixos embaixo */
+.modal {
+  background: var(--superficie); border-radius: 18px; width: 100%; box-shadow: var(--sombra-forte); border: 1px solid var(--borda);
+  animation: surgir 0.16s ease-out; display: flex; flex-direction: column; max-height: 94vh; max-height: 94dvh; min-height: 0;
+}
 @keyframes surgir { from { opacity: 0; transform: translateY(8px) scale(0.99); } to { opacity: 1; transform: none; } }
-.modal-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 22px; border-bottom: 1px solid var(--borda); }
+.modal-topo { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 22px; border-bottom: 1px solid var(--borda); }
 .modal-topo h2 { min-width: 0; }
-.modal-corpo { padding: 22px; }
+.modal-corpo { padding: 22px; overflow-y: auto; overscroll-behavior: contain; flex: 1 1 auto; min-height: 0; }
+.modal-rodape { flex: none; padding: 14px 22px; border-top: 1px solid var(--borda); }
+/* Salvar/Cancelar sempre visíveis no rodapé da janela, mesmo em formulários longos */
+.modal-corpo form > .acoes:last-child {
+  position: sticky; bottom: -22px; z-index: 2; margin: 8px -22px -22px; padding: 14px 22px;
+  background: var(--superficie); border-top: 1px solid var(--borda); box-shadow: 0 -8px 18px rgba(15, 23, 42, 0.06);
+}
 .abas { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; padding: 5px; background: #e8ebf4; border-radius: 12px; width: fit-content; max-width: 100%; }
 .abas button {
   border: 0; background: transparent; padding: 8px 16px; font: inherit; font-weight: 650; color: var(--suave); cursor: pointer;
@@ -410,8 +420,10 @@ textarea { resize: vertical; }
   .filtros { padding: 14px; }
   .filtros > .campo { flex: 1 1 100%; max-width: none; }
   .modal-fundo { padding: 0; place-items: end center; }
-  .modal { border-radius: 18px 18px 0 0; }
-  .modal-corpo { padding: 18px 16px; }
+  .modal { border-radius: 18px 18px 0 0; max-height: 96vh; max-height: 96dvh; }
+  .modal-corpo { padding: 18px 16px 22px; }
+  .modal-corpo form > .acoes:last-child { margin: 8px -16px -22px; padding: 12px 16px; flex-direction: row; }
+  .modal-corpo form > .acoes:last-child > .botao { width: auto; flex: 1 1 0; }
   .acoes { flex-direction: column-reverse; }
   .acoes > .botao { width: 100%; }
   .indicador-valor { font-size: 28px; }
@@ -516,3 +528,19 @@ button.viz-linha:hover, button.viz-linha:focus-visible { background: var(--super
 
 /* Meus ativos */
 .meus-ativos .indicadores { margin-bottom: 18px; }
+
+/* Painel: tabela por coordenador com barra de magnitude na célula (uma cor só) */
+.tabela-coordenadores td { vertical-align: middle; }
+.tabela-coordenadores td .etiqueta { margin-left: 6px; }
+.celula-barra { display: inline-flex; align-items: center; gap: 8px; min-width: 90px; width: 100%; max-width: 180px; }
+.celula-trilho { flex: 1 1 auto; height: 8px; border-radius: 4px; background: #eef1f6; overflow: hidden; }
+.celula-marca { display: block; height: 100%; border-radius: 4px; background: #257de0; }
+.celula-alerta { background: #e5484d; }
+.celula-valor { flex: none; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; color: var(--texto); }
+.cartao-aviso { margin-top: 14px; border-left: 4px solid var(--laranja-viva); }
+.lista-etiquetas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.indicadores-coluna { grid-template-columns: 1fr; align-content: start; }
+.cartao-largo { margin-top: 14px; }
+.tabela-efetivo .celula-barra { max-width: 220px; }
+.botao-ver-mais { margin-top: 10px; }
+.check-fora-uso { margin: 0 0 10px; }

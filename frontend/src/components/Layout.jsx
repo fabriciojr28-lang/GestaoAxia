@@ -70,7 +70,11 @@ function useTabelasResponsivas(ref) {
         tabela.classList.remove("tabela-cartoes");
         const disponivel = caixa.clientWidth;
         const estoura = tabela.scrollWidth > disponivel + 1;
-        const apertada = disponivel < titulos.length * LARGURA_MINIMA_COLUNA || disponivel < 600;
+        // tabela compacta (poucas colunas, dentro de cartões) só vira cartões quando realmente não cabe
+        const apertada = tabela.classList.contains("tabela-compacta")
+          ? disponivel < 360
+          : tabela.classList.contains("tabela-painel") ? disponivel < 760
+          : disponivel < titulos.length * LARGURA_MINIMA_COLUNA || disponivel < 600;
         tabela.classList.toggle("tabela-cartoes", estoura || apertada);
       });
     };

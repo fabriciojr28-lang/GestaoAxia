@@ -1,6 +1,6 @@
 """Indicadores do painel e listas de opções para os formulários."""
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
@@ -76,6 +76,40 @@ def painel(mes: date | None = None, _=Depends(equipe_interna), db: Session = Dep
 
     fechamento = db.scalars(select(m.FechamentoMensal).where(m.FechamentoMensal.mes == mes)).all()
 
+    # ---------------------------------------------------------- obras, pendências e visão por coordenador
+    ativos = [a for a in db.scalars(select(m.Ativo)) if a.em_uso]
+    por_situacao_obra = Counter(m.SITUACOES_OBRA.get(a.situacao_obra, "Não informado") for a in ativos)
+    proximas = sorted((a for a in ativos if a.energizacao_prevista and hoje <= a.energizacao_prevista <= hoje + timedelta(days=90)),
+                      key=lambda a: a.energizacao_prevista)
+    sem_tecnico = sorted(a.nome for a in ativos if a.situacao_obra == "EM_ANDAMENTO" and not a.tecnico_sst)
+    na_obra = Counter(c.ativo_atual_id for c in ativos_em_campo if c.ativo_atual_id)
+    andamento_sem_equipe = sorted(a.nome for a in ativos if a.situacao_obra == "EM_ANDAMENTO" and not na_obra[a.id])
+
+    abertas = db.scalars(select(m.Pendencia).where(m.Pendencia.status == "ABERTA")).all()
+    vencidas = [p for p in abertas if p.prazo and p.prazo < hoje]
+    um_ano = hoje - timedelta(days=365)
+    ocorr = db.scalars(select(m.Ocorrencia).where(m.Ocorrencia.data >= um_ano)).all()
+    com_login = set(db.scalars(select(m.Usuario.coordenador_id).where(
+        m.Usuario.perfil == "coordenador", m.Usuario.ativo.is_(True))))
+    fora_ids = set().union(*fora_hoje.values())
+
+    coordenadores = []
+    for co in db.scalars(select(m.Coordenador).where(m.Coordenador.em_atividade.is_(True)).order_by(m.Coordenador.nome)):
+        meus_ativos = {a.id for a in ativos if a.coordenador_id == co.id}
+        equipe = [c for c in ativos_em_campo
+                  if c.coordenador_id == co.id or (c.ativo_atual_id in meus_ativos)]
+        coordenadores.append({
+            "id": co.id, "nome": co.nome, "login": co.id in com_login,
+            "ativos": len(meus_ativos),
+            "efetivo_obras": sum(a.efetivo or 0 for a in ativos if a.id in meus_ativos),
+            "em_campo": len(equipe),
+            "fora_hoje": sum(1 for c in equipe if c.id in fora_ids),
+            "cadastros_incompletos": sum(1 for c in equipe if c.pendencias_cadastro),
+            "pendencias_abertas": sum(1 for p in abertas if p.coordenador_id == co.id),
+            "pendencias_vencidas": sum(1 for p in vencidas if p.coordenador_id == co.id),
+            "ocorrencias_12m": sum(1 for o in ocorr if (o.ativo.coordenador_id if o.ativo else o.coordenador_id) == co.id),
+        })
+
     por_coord = Counter(c.coordenador.nome if c.coordenador else "Sem coordenador" for c in ativos_em_campo)
     por_ativo_pro: dict[str, dict] = {}
     for r in pro:
@@ -133,6 +167,29 @@ def painel(mes: date | None = None, _=Depends(equipe_interna), db: Session = Dep
             "prazos_vencidos": sum(1 for r in pro if r.prazo_vencido),
             "por_ativo": sorted(por_ativo_pro.values(), key=lambda i: (-i["docs_em_aberto"], i["ativo"])),
         },
+        "obras": {
+            "em_uso": len(ativos),
+            "por_situacao": dict(por_situacao_obra.most_common()),
+            "proximas_energizacoes": [{"id": a.id, "nome": a.nome, "data": a.energizacao_prevista.isoformat(),
+                                       "coordenador": a.coordenador.nome if a.coordenador else ""} for a in proximas],
+            "em_andamento_sem_tecnico": sem_tecnico,
+            "em_andamento_sem_equipe": andamento_sem_equipe,
+            "efetivo_total": sum(a.efetivo or 0 for a in ativos),
+            "sem_efetivo": sum(1 for a in ativos if not a.efetivo),
+            # efetivo da obra (Matriz) x técnicos SST mobilizados nela
+            "efetivo_por_ativo": sorted(
+                ({"id": a.id, "nome": a.nome, "coordenador": a.coordenador.nome if a.coordenador else "",
+                  "efetivo": a.efetivo or 0, "tecnicos": na_obra[a.id]}
+                 for a in ativos if a.efetivo or na_obra[a.id]),
+                key=lambda x: (-x["efetivo"], x["nome"])),
+        },
+        "pendencias": {
+            "abertas": len(abertas),
+            "vencidas": len(vencidas),
+            "sem_coordenador": sum(1 for p in abertas if not p.coordenador_id),
+            "por_categoria": dict(Counter(m.CATEGORIAS_PENDENCIA.get(p.categoria, p.categoria) for p in abertas).most_common()),
+        },
+        "coordenadores": coordenadores,
         "fechamento": {
             "linhas": len(fechamento),
             "veiculos": {rot: sum(1 for f in fechamento if f.veiculo == k) for k, rot in m.VEICULOS.items()}
