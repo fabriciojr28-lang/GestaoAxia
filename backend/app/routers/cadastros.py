@@ -9,7 +9,7 @@ from ..schemas import (
     AtivoIn, AtivoOut, ColaboradorIn, ColaboradorOut, ContratadaIn, ContratadaOut,
     CoordenadorIn, CoordenadorOut, MovimentacaoOut,
 )
-from ..security import equipe_interna, pode_editar, somente_admin, usuario_atual
+from ..security import equipe_interna, pode_atualizar_cadastro, pode_editar, somente_admin, usuario_atual
 from ..servicos import aplicar_nome, na_equipe, na_equipe_sql, salvar
 from ..texto import chave_busca
 from .movimentacoes import serializar as serializar_mov
@@ -123,8 +123,14 @@ def criar_ativo(dados: AtivoIn, u=Depends(pode_editar), db: Session = Depends(ge
 
 
 @router.put("/ativos/{obj_id}", response_model=AtivoOut)
-def atualizar_ativo(obj_id: int, dados: AtivoIn, u=Depends(pode_editar), db: Session = Depends(get_db)):
+def atualizar_ativo(obj_id: int, dados: AtivoIn, u: m.Usuario = Depends(pode_atualizar_cadastro),
+                    db: Session = Depends(get_db)):
     obj = _buscar(db, m.Ativo, obj_id, "Ativo")
+    if u.eh_coordenador:
+        if obj.coordenador_id != u.coordenador_id:
+            raise HTTPException(404, "Ativo não encontrado.")
+        # nome e código ligam o ativo à Matriz; o dono só muda pela equipe interna
+        dados = dados.model_copy(update={"nome": obj.nome, "codigo": obj.codigo, "coordenador_id": obj.coordenador_id})
     _preencher_ativo(obj, dados)
     return salvar(db, obj, u, novo=False)
 
@@ -235,6 +241,19 @@ def historico_colaborador(obj_id: int, u: m.Usuario = Depends(usuario_atual), db
     return [serializar_mov(db, x) for x in movs]
 
 
+def _conferir_obra_do_coordenador(db: Session, u: m.Usuario, ativo_id: int | None, atual_id: int | None):
+    """Coordenador só põe colaborador em obra dele; obra de outra equipe é pela transferência."""
+    if not ativo_id or ativo_id == atual_id:
+        return
+    ativo = db.get(m.Ativo, ativo_id)
+    if ativo is None:
+        raise HTTPException(422, "Ativo não encontrado.")
+    if ativo.coordenador_id != u.coordenador_id:
+        dono = ativo.coordenador.nome if ativo.coordenador else "sem coordenador"
+        raise HTTPException(403, f"{ativo.nome} não é um ativo seu ({dono}). "
+                                 "Para levar o colaborador para lá, use a transferência entre equipes.")
+
+
 def _preencher_colaborador(obj: m.Colaborador, dados: ColaboradorIn):
     aplicar_nome(obj, dados.nome)
     for campo, valor in dados.model_dump(exclude={"nome"}).items():
@@ -248,15 +267,24 @@ def _preencher_colaborador(obj: m.Colaborador, dados: ColaboradorIn):
 
 
 @router.post("/colaboradores", response_model=ColaboradorOut, status_code=201)
-def criar_colaborador(dados: ColaboradorIn, u=Depends(pode_editar), db: Session = Depends(get_db)):
+def criar_colaborador(dados: ColaboradorIn, u: m.Usuario = Depends(pode_atualizar_cadastro),
+                      db: Session = Depends(get_db)):
+    if u.eh_coordenador:
+        dados = dados.model_copy(update={"coordenador_id": u.coordenador_id})  # entra na equipe de quem cadastrou
+        _conferir_obra_do_coordenador(db, u, dados.ativo_atual_id, None)
     obj = m.Colaborador()
     _preencher_colaborador(obj, dados)
     return salvar(db, obj, u, novo=True)
 
 
 @router.put("/colaboradores/{obj_id}", response_model=ColaboradorOut)
-def atualizar_colaborador(obj_id: int, dados: ColaboradorIn, u=Depends(pode_editar), db: Session = Depends(get_db)):
-    obj = _buscar(db, m.Colaborador, obj_id, "Colaborador")
+def atualizar_colaborador(obj_id: int, dados: ColaboradorIn, u: m.Usuario = Depends(pode_atualizar_cadastro),
+                          db: Session = Depends(get_db)):
+    obj = _colaborador_visivel(db, obj_id, u)
+    if u.eh_coordenador:
+        if dados.coordenador_id not in (obj.coordenador_id, u.coordenador_id):
+            raise HTTPException(403, "Para passar o colaborador a outro coordenador, use a transferência entre equipes.")
+        _conferir_obra_do_coordenador(db, u, dados.ativo_atual_id, obj.ativo_atual_id)
     _preencher_colaborador(obj, dados)
     return salvar(db, obj, u, novo=False)
 

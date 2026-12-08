@@ -102,3 +102,51 @@ def test_planilha_errada_nao_grava(client, admin):
     assert r.status_code == 422 and "FECHAMENTO MENSAL" in r.json()["detail"]
     r = _enviar(client, admin, "efetivo", _xlsx({"Outra": [["A", "B"]]}), "x.xlsx")
     assert r.status_code == 422 and "COLABORADORES" in r.json()["detail"]
+
+
+def test_coordenador_edita_equipe_e_ativos_e_planilha_nao_desfaz(client, admin):
+    from conftest import entrar
+    a = client.post("/api/coordenadores", json={"nome": "Coordenador A"}, headers=admin).json()
+    b = client.post("/api/coordenadores", json={"nome": "Coordenador B"}, headers=admin).json()
+    alfa = client.post("/api/ativos", json={"nome": "SE Alfa", "coordenador_id": a["id"]}, headers=admin).json()
+    gama = client.post("/api/ativos", json={"nome": "SE Gama", "coordenador_id": a["id"]}, headers=admin).json()
+    beta = client.post("/api/ativos", json={"nome": "SE Beta", "coordenador_id": b["id"]}, headers=admin).json()
+    ana = client.post("/api/colaboradores", json={"nome": "Ana Lopes", "coordenador_id": a["id"],
+                                                  "ativo_atual_id": alfa["id"]}, headers=admin).json()
+    bia = client.post("/api/colaboradores", json={"nome": "Bia Souza", "coordenador_id": b["id"],
+                                                  "ativo_atual_id": beta["id"]}, headers=admin).json()
+    client.post("/api/usuarios", json={"email": "a@teste.com", "nome": "Coord A", "perfil": "coordenador",
+                                       "coordenador_id": a["id"], "senha": "senha-coord-123"}, headers=admin)
+    coord = entrar(client, "a@teste.com", "senha-coord-123")
+    corpo = lambda c, **x: {**{k: c[k] for k in ("nome", "coordenador_id", "ativo_atual_id", "situacao")}, **x}  # noqa: E731
+
+    # equipe dele: edita dados e muda de obra entre os próprios ativos
+    r = client.put(f"/api/colaboradores/{ana['id']}", json=corpo(ana, email_corporativo="ana@nova.com",
+                                                                 ativo_atual_id=gama["id"]), headers=coord)
+    assert r.status_code == 200, r.text
+    assert r.json()["ativo_atual_id"] == gama["id"]
+    # não leva para obra de outro coordenador nem passa para outra equipe
+    assert client.put(f"/api/colaboradores/{ana['id']}", json=corpo(ana, ativo_atual_id=beta["id"]),
+                      headers=coord).status_code == 403
+    assert client.put(f"/api/colaboradores/{ana['id']}", json=corpo(ana, coordenador_id=b["id"]),
+                      headers=coord).status_code == 403
+    # não mexe em quem não é da equipe
+    assert client.put(f"/api/colaboradores/{bia['id']}", json=corpo(bia), headers=coord).status_code == 404
+    # cadastra novo: entra na equipe dele mesmo que tente outra
+    novo = client.post("/api/colaboradores", json={"nome": "Caio Dias", "coordenador_id": b["id"]}, headers=coord)
+    assert novo.status_code == 201 and novo.json()["coordenador_id"] == a["id"]
+
+    # ativo dele: edita situação/contatos; nome, código e dono ficam
+    r = client.put(f"/api/ativos/{alfa['id']}", json={"nome": "Outro Nome", "coordenador_id": b["id"],
+                                                      "gestor_axia": "Fulano", "situacao_obra": "PARALISADA"},
+                   headers=coord)
+    assert r.status_code == 200, r.text
+    assert (r.json()["nome"], r.json()["coordenador_id"], r.json()["gestor_axia"]) == ("SE ALFA", a["id"], "Fulano")
+    assert client.put(f"/api/ativos/{beta['id']}", json={"nome": "SE Beta"}, headers=coord).status_code == 404
+
+    # reimportar o EFETIVO não desfaz o que o coordenador gravou
+    r = _enviar(client, admin, "efetivo", _xlsx({"EFETIVO SST BV": [CAB_EFETIVO,
+        _efetivo("ANA LOPES", "COORDENADOR A", "SE ALFA", email="ana@velho.com")]}), "EFETIVO SST BV.xlsx")
+    assert r.status_code == 200, r.text
+    assert "Atualizados pelo coordenador no sistema (planilha ignorada): 1" in r.json()["relatorio"]
+    assert client.get(f"/api/colaboradores/{ana['id']}", headers=admin).json()["email_corporativo"] == "ana@nova.com"

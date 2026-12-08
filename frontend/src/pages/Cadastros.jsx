@@ -13,7 +13,8 @@ const ATIVO_VAZIO = {
 };
 const COR_OBRA = { EM_ANDAMENTO: "verde", RETIRADA_PENDENCIA: "amarela", PARALISADA: "vermelha", A_INICIAR: "azul", FINALIZADO: "neutra" };
 
-function FormAtivo({ inicial, aoSalvar, aoFechar }) {
+/** restrito: edição pelo coordenador — nome, código e coordenador ficam com a equipe interna. */
+export function FormAtivo({ inicial, aoSalvar, aoFechar, restrito = false }) {
   const { opcoes, listas } = useApp();
   const [form, setForm] = useState(() => {
     const f = { ...ATIVO_VAZIO };
@@ -38,15 +39,15 @@ function FormAtivo({ inicial, aoSalvar, aoFechar }) {
   }
   return (
     <form onSubmit={salvar} className="grade-form">
-      <Campo rotulo="Nome do ativo / obra" largo><input value={form.nome} required onChange={(e) => muda("nome")(e.target.value)} /></Campo>
-      <Campo rotulo="Código (Matriz)"><input value={form.codigo} placeholder="AX-000" onChange={(e) => muda("codigo")(e.target.value)} /></Campo>
+      <Campo rotulo="Nome do ativo / obra" largo><input value={form.nome} required disabled={restrito} onChange={(e) => muda("nome")(e.target.value)} /></Campo>
+      <Campo rotulo="Código (Matriz)"><input value={form.codigo} placeholder="AX-000" disabled={restrito} onChange={(e) => muda("codigo")(e.target.value)} /></Campo>
       <Campo rotulo="Nº do ativo"><input value={form.numero} onChange={(e) => muda("numero")(e.target.value)} /></Campo>
       <Campo rotulo="Tipo de engenharia"><Selecao valor={form.tipo_engenharia} aoMudar={muda("tipo_engenharia")} opcoes={opcoes.tipos_engenharia} vazio="Não informado" /></Campo>
       <Campo rotulo="Tipo de ativo"><Selecao valor={form.tipo_ativo} aoMudar={muda("tipo_ativo")} opcoes={opcoes.tipos_ativo} vazio="Não informado" /></Campo>
       <Campo rotulo="UF"><Selecao valor={form.uf} aoMudar={muda("uf")} opcoes={opcoes.ufs} vazio="—" /></Campo>
       <Campo rotulo="Município / cidade de apoio"><input value={form.municipio} onChange={(e) => muda("municipio")(e.target.value)} /></Campo>
       <Campo rotulo="Coordenador técnico (engenheiro SST)" dica="Quem for transferido para esta obra passa para a equipe deste coordenador">
-        <Selecao valor={form.coordenador_id} aoMudar={muda("coordenador_id")} opcoes={listas.coordenadores} vazio="Sem coordenador" />
+        <Selecao valor={form.coordenador_id} aoMudar={muda("coordenador_id")} opcoes={listas.coordenadores} vazio="Sem coordenador" desabilitado={restrito} />
       </Campo>
       <Campo rotulo="Técnico(s) SST"><input value={form.tecnico_sst} onChange={(e) => muda("tecnico_sst")(e.target.value)} /></Campo>
       <h4 className="campo-largo">Obra</h4>

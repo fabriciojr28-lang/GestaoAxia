@@ -29,6 +29,7 @@ from . import models as m
 from .db import SessionLocal, criar_tabelas
 from .importar import Resolvedor, _achar, _data, _linhas, _tipo_engenharia, _txt, _uf
 from .routers.cadastros import mesclar_ativo
+from .servicos import editores_coordenadores
 from .texto import chave_busca, limpar_nome
 
 PLANILHA = "Gestao Ativos"
@@ -203,10 +204,15 @@ def sincronizar(db: Session, arquivo: Path) -> list[str]:
 
     # 3) aplica cada linha
     n_novos = n_alterados = 0
+    pelo_coordenador = editores_coordenadores(db)
+    mantidos = []
     for chave, reg in matriz.items():
         _validar(reg, avisos)
         obj = ativos.get(chave)
         novo = obj is None
+        if not novo and obj.atualizado_por_id in pelo_coordenador:
+            mantidos.append(obj.nome)  # o coordenador atualizou no sistema: vale o que ele gravou
+            continue
         if novo:
             obj = m.Ativo(nome=reg["nome"], chave=chave, numero="")
             db.add(obj)
@@ -252,9 +258,11 @@ def sincronizar(db: Session, arquivo: Path) -> list[str]:
         f"Ativos atualizados: {n_alterados}",
         f"Cadastros duplicados mesclados: {n_mesclados}",
         f"Ativos do sistema fora da Matriz (mantidos como estão): {len(fora)}",
+        f"Ativos atualizados pelo coordenador no sistema (planilha ignorada): {len(mantidos)}",
     ]
     return (resumo + ["", "Mudanças em dados que já existiam:"] + (detalhes or ["nenhuma"])
             + ["", "Fora da Matriz:"] + (fora or ["nenhum"])
+            + ["", "Mantidos como o coordenador gravou:"] + (sorted(mantidos) or ["nenhum"])
             + ["", "Pontos para conferir:"] + (avisos or ["nenhum"]))
 
 

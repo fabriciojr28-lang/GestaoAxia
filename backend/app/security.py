@@ -60,6 +60,11 @@ def pode_editar(usuario: Usuario = Depends(usuario_atual)) -> Usuario:
     return usuario
 
 
+def pode_atualizar_cadastro(usuario: Usuario = Depends(usuario_atual)) -> Usuario:
+    """Admin, editor e coordenador (este só os próprios ativos e a própria equipe — conferido na rota)."""
+    return pode_lancar_movimentacao(usuario)
+
+
 def pode_lancar_movimentacao(usuario: Usuario = Depends(usuario_atual)) -> Usuario:
     """Admin, editor e coordenador (este só para a própria equipe — conferido na rota)."""
     if usuario.perfil not in ("admin", "editor", "coordenador"):

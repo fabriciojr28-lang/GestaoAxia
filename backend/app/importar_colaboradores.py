@@ -31,6 +31,7 @@ from .db import SessionLocal, criar_tabelas
 from .importar_ativos import APELIDOS
 from .importar import ORIGEM, TIPO_MOV, Resolvedor, _achar, _codigo, _data, _linhas, _tipo_engenharia, _txt
 from .pendencias import atualizar_pendencias
+from .servicos import editores_coordenadores
 from .texto import chave_busca, limpar_nome
 
 PLANILHA_EFETIVO = "EFETIVO SST BV"
@@ -120,7 +121,8 @@ def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
 
     r = _resolvedor(db, avisos)
     vistos: set[int] = set()
-    novos, mudancas, conferir = [], [], []
+    novos, mudancas, conferir, mantidos = [], [], [], []
+    pelo_coordenador = editores_coordenadores(db)
     programadas: list[tuple] = []  # férias das colunas FÉRIAS (INÍCIO/FIM)
     for x in linhas:
         nome = limpar_nome(x["COLABORADORES"])
@@ -157,6 +159,9 @@ def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
             continue
         vistos.add(id(c))
         programadas.append((c, *ferias))
+        if c.atualizado_por_id in pelo_coordenador:
+            mantidos.append(c.nome)  # o coordenador atualizou o cadastro no sistema: vale o que ele gravou
+            continue
 
         alteracoes = []
         for campo, valor in plan.items():
@@ -214,6 +219,7 @@ def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
         f"Colaboradores com dados atualizados: {len({t.split(' — ')[0] for t in mudancas})}",
         f"Férias lançadas como movimentação: {n_ferias}",
         f"Diferenças de equipe/obra para conferir: {len(conferir)}",
+        f"Atualizados pelo coordenador no sistema (planilha ignorada): {len(mantidos)}",
         f"Mobilizados no sistema que não estão no EFETIVO (mantidos): {len(fora)}",
         f"Pendências: {pend['novas']} nova(s), {pend['reabertas']} reaberta(s), {pend['resolvidas']} resolvida(s)",
     ]
@@ -222,6 +228,7 @@ def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
             + ["", "Equipe/obra diferente do sistema (não alterado — use movimentação ou transferência):"]
             + (conferir or ["nenhuma"])
             + ["", "Mobilizados no sistema que não estão no EFETIVO:"] + (fora or ["nenhum"])
+            + ["", "Mantidos como o coordenador gravou no sistema:"] + (sorted(mantidos) or ["nenhum"])
             + ["", "Pontos para conferir:"] + (list(dict.fromkeys(avisos)) or ["nenhum"]))
 
 
@@ -240,12 +247,16 @@ def sincronizar_veiculos(db: Session, arquivo) -> list[str]:
     for f in abertos:
         por_colab.setdefault(f.colaborador_id, []).append(f)
 
-    mudancas, sem_cadastro, sem_valor = [], [], 0
+    mudancas, sem_cadastro, sem_valor, mantidos = [], [], 0, []
+    pelo_coordenador = editores_coordenadores(db)
     for x in linhas:
         nome = limpar_nome(x["PROFISSIONAL"])
         c = _achar_colab(r, nome)
         if c is None:
             sem_cadastro.append(f"Linha {x['_linha']}: {nome}")
+            continue
+        if c.atualizado_por_id in pelo_coordenador:
+            mantidos.append(c.nome)
             continue
         veiculo, hosp = _codigo(x.get("TIPO DE VEICULO"), m.VEICULOS), _codigo(x.get("HOSPEDAGEM"), m.HOSPEDAGENS)
         if not veiculo and not hosp:
@@ -273,6 +284,7 @@ def sincronizar_veiculos(db: Session, arquivo) -> list[str]:
     ]
     return (resumo + ["", "Mudanças:"] + (mudancas or ["nenhuma"])
             + ["", "Sem cadastro:"] + (sem_cadastro or ["nenhum"])
+            + ["", "Mantidos como o coordenador gravou no sistema:"] + (sorted(set(mantidos)) or ["nenhum"])
             + ["", "Mobilizados ainda sem veículo ou hospedagem no sistema:"] + (sem_tipo or ["nenhum"])
             + ["", "Pontos para conferir:"] + (avisos or ["nenhum"]))
 

@@ -49,7 +49,12 @@ function Historico({ colaboradorId }) {
 }
 
 function FormColaborador({ inicial, aoSalvar, aoFechar, somenteLeitura }) {
-  const { opcoes, listas } = useApp();
+  const { opcoes, listas, pode, usuario } = useApp();
+  // coordenador: a equipe é a dele e a obra só pode ser um ativo dele (outra equipe = transferência)
+  const meu = pode.coordenador ? usuario.coordenador_id : null;
+  const ativosPermitidos = meu
+    ? listas.ativos.filter((a) => a.coordenador_id === meu || String(a.id) === inicial.ativo_atual_id)
+    : listas.ativos;
   const [form, setForm] = useState(inicial);
   const [erro, setErro] = useState("");
   const [aba, setAba] = useState("dados");
@@ -92,11 +97,12 @@ function FormColaborador({ inicial, aoSalvar, aoFechar, somenteLeitura }) {
           </Campo>
           <Campo rotulo="Coordenador técnico">
             <Selecao valor={form.coordenador_id} aoMudar={muda("coordenador_id")} opcoes={listas.coordenadores}
-              vazio="Sem coordenador" desabilitado={somenteLeitura} />
+              vazio="Sem coordenador" desabilitado={somenteLeitura || Boolean(meu)} />
           </Campo>
-          <Campo rotulo="Ativo / obra atual" dica="Muda sozinho quando há mobilização ou transferência">
+          <Campo rotulo="Ativo / obra atual" dica={meu ? "Só os seus ativos — para outra equipe, use a transferência"
+            : "Muda sozinho quando há mobilização ou transferência"}>
             {somenteLeitura ? texto("_ativo", { value: listas.ativos.find((a) => String(a.id) === form.ativo_atual_id)?.nome || "" })
-              : <Busca valor={form.ativo_atual_id} aoMudar={muda("ativo_atual_id")} itens={listas.ativos} />}
+              : <Busca valor={form.ativo_atual_id} aoMudar={muda("ativo_atual_id")} itens={ativosPermitidos} />}
           </Campo>
           <Campo rotulo="Situação">
             <Selecao valor={form.situacao} aoMudar={muda("situacao")} opcoes={opcoes.situacoes_colaborador} vazio={null}
@@ -130,7 +136,9 @@ function FormColaborador({ inicial, aoSalvar, aoFechar, somenteLeitura }) {
 }
 
 export default function Colaboradores() {
-  const { opcoes, listas, pode, recarregarListas } = useApp();
+  const { opcoes, listas, pode, usuario, recarregarListas } = useApp();
+  const podeAlterar = pode.editar || pode.coordenador;
+  const novo = () => setEditando({ ...VAZIO, coordenador_id: pode.coordenador ? String(usuario.coordenador_id) : "" });
   const [params] = useSearchParams();
   const [filtros, setFiltros] = useState({
     q: "", situacao: "", coordenador_id: "", tipo_engenharia: "", pendentes: params.get("pendentes") === "1",
@@ -171,16 +179,18 @@ export default function Colaboradores() {
         <div>
           <h1>{pode.coordenador ? "Minha equipe" : "Colaboradores"}</h1>
           <p className="subtitulo">{pode.coordenador
-            ? "Quem está ligado a você no EFETIVO e quem está mobilizado nos seus ativos."
+            ? "Quem está ligado a você e quem está mobilizado nos seus ativos. Mantenha os dados em dia aqui mesmo: o que você grava vale sobre as planilhas."
             : "Cadastro único do efetivo SST — substitui a planilha EFETIVO."}</p>
         </div>
-        {pode.editar && (
+        {podeAlterar && (
           <div className="acoes">
-            <button className="botao" disabled={vinculando} onClick={vincularPelaMatriz}
-              title="Preenche ativo e coordenador de quem está em branco, pela coluna TÉCNICO SST da Matriz de ativos">
-              {vinculando ? "Vinculando…" : "Vincular pela Matriz de ativos"}
-            </button>
-            <button className="botao botao-primario" onClick={() => setEditando({ ...VAZIO })}>+ Novo colaborador</button>
+            {pode.editar && (
+              <button className="botao" disabled={vinculando} onClick={vincularPelaMatriz}
+                title="Preenche ativo e coordenador de quem está em branco, pela coluna TÉCNICO SST da Matriz de ativos">
+                {vinculando ? "Vinculando…" : "Vincular pela Matriz de ativos"}
+              </button>
+            )}
+            <button className="botao botao-primario" onClick={novo}>+ Novo colaborador</button>
           </div>
         )}
       </header>
@@ -249,7 +259,7 @@ export default function Colaboradores() {
                   <td>{c.pendencias_cadastro.length ? <Etiqueta tipo="laranja" titulo={`Falta: ${c.pendencias_cadastro.join(", ")}`}>falta {c.pendencias_cadastro.join(", ")}</Etiqueta> : ""}</td>
                   <td className="nowrap acoes-linha">
                     <button className="botao botao-pequeno" onClick={() => setEditando(paraForm(c))}>
-                      {pode.editar ? "Editar" : "Ver"}
+                      {podeAlterar ? "Editar" : "Ver"}
                     </button>
                     {pode.admin && <button className="botao botao-pequeno botao-perigo" onClick={() => excluir(c)}>Excluir</button>}
                   </td>
@@ -263,7 +273,7 @@ export default function Colaboradores() {
       <Modal titulo={editando?.id ? editando.nome : "Novo colaborador"} aberto={Boolean(editando)}
         aoFechar={() => setEditando(null)} largura={860}>
         {editando && (
-          <FormColaborador inicial={editando} somenteLeitura={!pode.editar} aoFechar={() => setEditando(null)}
+          <FormColaborador inicial={editando} somenteLeitura={!podeAlterar} aoFechar={() => setEditando(null)}
             aoSalvar={() => { setEditando(null); recarregar(); recarregarListas(); }} />
         )}
       </Modal>

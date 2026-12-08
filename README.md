@@ -18,11 +18,15 @@ serve a API e as telas.
 |---|---|
 | Administrador | Tudo, inclusive usuários, fechar/reabrir mês, mesclar e excluir cadastros |
 | Editor | Alimenta todas as áreas (sem gestão de usuários) |
-| Coordenador | Vê **só a própria equipe** e lança/edita as movimentações dela |
+| Coordenador | Vê **só a própria equipe e os próprios ativos**; edita o cadastro dos colaboradores da equipe (e cadastra novos), os dados dos seus ativos (menos nome, código e coordenador) e lança/edita as movimentações |
 | Somente leitura | Consulta tudo, não altera nada |
 
 Regras importantes:
 - Quem é transferido para uma obra passa para a equipe do coordenador daquela obra.
+- Coordenador só põe colaborador em obra dele; levar para obra de outra equipe é pela transferência.
+- O que o coordenador grava no sistema vale sobre as planilhas: ao reimportar Gestão de Ativos, EFETIVO ou
+  Faturamento, registros cuja última edição foi de um coordenador são mantidos (aparecem no relatório).
+  Se a equipe interna editar o registro depois, a planilha volta a atualizá-lo.
 - Depois de **fechar um mês**, só administradores alteram lançamentos daquele mês.
 - Nomes de ativos, coordenadores e colaboradores não podem se repetir (acentos e espaços são ignorados).
 

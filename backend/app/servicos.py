@@ -31,6 +31,12 @@ def na_equipe(colab: m.Colaborador, coordenador_id: int | None) -> bool:
             and colab.ativo_atual.coordenador_id == coordenador_id)
 
 
+def editores_coordenadores(db: Session) -> set[int]:
+    """Logins de coordenador. Registro cuja última edição foi de um deles é atualizado no sistema
+    pelo próprio coordenador: as importações de planilha mantêm o que ele gravou."""
+    return set(db.scalars(select(m.Usuario.id).where(m.Usuario.perfil == "coordenador")))
+
+
 def primeiro_dia(valor: date) -> date:
     return valor.replace(day=1)
 

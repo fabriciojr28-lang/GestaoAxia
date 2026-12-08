@@ -1,16 +1,19 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Campo, Carregando, Erro, Etiqueta, Selecao, Vazio, useDados } from "../components/ui";
+import { Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, useDados } from "../components/ui";
 import { useApp } from "../contexto";
+import { FormAtivo } from "./Cadastros";
 
 const fmt = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("pt-BR") : "");
 
 /** Ativos de um coordenador: o login de coordenador vê só os seus; a equipe interna escolhe de quem. */
 export default function MeusAtivos() {
-  const { pode, usuario, listas, opcoes } = useApp();
+  const { pode, usuario, listas, opcoes, recarregarListas } = useApp();
   const [coord, setCoord] = useState("");
+  const [editando, setEditando] = useState(null);
+  const podeEditar = pode.editar || pode.coordenador;
   const params = pode.coordenador ? undefined : { coordenador_id: coord || undefined };
-  const { dados, erro, carregando } = useDados("/ativos/meus", params, [coord]);
+  const { dados, erro, carregando, recarregar } = useDados("/ativos/meus", params, [coord]);
   const lista = dados || [];
   const equipe = lista.reduce((s, a) => s + a.colaboradores, 0);
   const abertas = lista.reduce((s, a) => s + a.pendencias_abertas, 0);
@@ -22,7 +25,7 @@ export default function MeusAtivos() {
           <h1>{pode.coordenador ? "Meus ativos" : "Ativos por coordenador"}</h1>
           <p className="subtitulo">
             {pode.coordenador
-              ? `Obras sob a coordenação de ${usuario.coordenador?.nome || "você"}, com a equipe mobilizada e as pendências em aberto.`
+              ? `Obras sob a coordenação de ${usuario.coordenador?.nome || "você"}. Atualize a situação, datas e contatos de cada obra direto aqui.`
               : "Veja exatamente o que cada coordenador enxerga ao entrar com o próprio login."}
           </p>
         </div>
@@ -48,7 +51,7 @@ export default function MeusAtivos() {
             </div>
             <div className="tabela-caixa">
               <table className="tabela">
-                <thead><tr><th>Ativo</th><th>Tipo</th><th>Local</th><th>Situação da obra</th><th>Início</th><th>Energização prevista</th><th>Equipe</th><th>Pendências</th></tr></thead>
+                <thead><tr><th>Ativo</th><th>Tipo</th><th>Local</th><th>Situação da obra</th><th>Início</th><th>Energização prevista</th><th>Equipe</th><th>Pendências</th>{podeEditar && <th aria-label="Ações" />}</tr></thead>
                 <tbody>
                   {lista.map((a) => (
                     <tr key={a.id}>
@@ -62,6 +65,11 @@ export default function MeusAtivos() {
                       <td>{a.pendencias_abertas
                         ? <Link to="/pendencias"><Etiqueta tipo="vermelha">{a.pendencias_abertas} em aberto</Etiqueta></Link>
                         : <span className="suave">nenhuma</span>}</td>
+                      {podeEditar && (
+                        <td className="acoes-linha">
+                          <button className="botao botao-pequeno" onClick={() => setEditando(a)}>Editar</button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -69,6 +77,12 @@ export default function MeusAtivos() {
             </div>
           </>
         )}
+      <Modal titulo={editando ? `Editar ${editando.nome}` : ""} aberto={Boolean(editando)} aoFechar={() => setEditando(null)} largura={860}>
+        {editando && (
+          <FormAtivo inicial={editando} restrito={pode.coordenador} aoFechar={() => setEditando(null)}
+            aoSalvar={() => { setEditando(null); recarregar(); recarregarListas(); }} />
+        )}
+      </Modal>
     </section>
   );
 }
