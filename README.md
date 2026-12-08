@@ -135,6 +135,22 @@ preencher **ativo atual** e **coordenador** de quem está em branco (o coordenad
 O que já está preenchido e diverge da Matriz não é trocado: aparece no relatório para conferir. Técnico listado em
 mais de uma obra recebe só o coordenador (se for o mesmo); obras fora de uso ou com TST desmobilizado não contam.
 
+## Plano de Ação
+
+Aba **Plano de Ação**: painel com filtros (status, criticidade, prazo, coordenador, ativo, contratada, origem),
+indicadores (em aberto, fora do prazo, criticidade alta, vencem em 7 dias, em verificação), gráficos clicáveis e a
+lista com descrição e plano de cada P.A.
+
+- **Atualização diária:** export “Plano de ação ABERTO DENTRO E FORA DO PRAZO” (aba Export) no campo
+  *Atualizar pela planilha do dia* (ou `python -m app.importar_planos --pasta .. [--gravar]`). Cada plano é
+  identificado pelo **ID P.A**; o **Projeto** é ligado ao ativo (e ao coordenador dele). Projeto que não casa
+  sozinho aparece em *Projetos sem ativo vinculado* — o vínculo feito na tela vale para as próximas planilhas.
+- **Coordenador:** vê só os planos dos seus ativos e atualiza **status** (Execução, Verificação, Concluído) e
+  **andamento**. A partir daí a planilha só muda esse status quando traz um avanço **novo** (ex.: passou a
+  Concluído); planilha atrasada não desfaz o que ele gravou.
+- O export só traz planos abertos: plano que **some** dele passa a Concluído. Planilha com menos da metade dos
+  planos abertos conhecidos é recusada (provável filtro) e nada é alterado.
+
 ## Painel de ocorrências
 
 A aba **Ocorrências** (Visão geral) mostra quase acidentes, acidentes e desvios críticos a partir do

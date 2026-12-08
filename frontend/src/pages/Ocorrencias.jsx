@@ -27,7 +27,7 @@ const comAfastamento = (o) => ["Fatalidade", "Com afastamento"].includes(grupoDe
 const isoMes = (d) => d.slice(0, 7);
 const pctTexto = (v, total) => (total ? `${Math.round((v / total) * 100)}%` : "");
 
-function contar(lista, chave, { ordem, limite } = {}) {
+export function contar(lista, chave, { ordem, limite } = {}) {
   const c = new Map();
   lista.forEach((o) => {
     const k = typeof chave === "function" ? chave(o) : o[chave];
@@ -43,7 +43,7 @@ function contar(lista, chave, { ordem, limite } = {}) {
   return itens;
 }
 
-function Indicador({ rotulo, valor, detalhe, destaque }) {
+export function Indicador({ rotulo, valor, detalhe, destaque }) {
   return (
     <div className={`indicador${destaque ? ` indicador-${destaque}` : ""}`}>
       <span className="indicador-rotulo">{rotulo}</span>
@@ -54,8 +54,8 @@ function Indicador({ rotulo, valor, detalhe, destaque }) {
 }
 
 /** Barras horizontais de uma só série (uma cor, sem legenda); clicar filtra o painel. */
-function Barras({ itens, total, aoClicar, ativo }) {
-  if (!itens.length) return <p className="suave">Sem ocorrências com estes filtros.</p>;
+export function Barras({ itens, total, aoClicar, ativo, unidade = "ocorrência(s)", vazio = "Sem ocorrências com estes filtros." }) {
+  if (!itens.length) return <p className="suave">{vazio}</p>;
   const max = Math.max(...itens.map(([, v]) => v));
   return (
     <ul className="barras viz-barras">
@@ -65,7 +65,7 @@ function Barras({ itens, total, aoClicar, ativo }) {
         return (
           <li key={rotulo} className={ativo && ativo !== rotulo ? "viz-apagado" : ""}>
             <Tag className="viz-linha" type={clicavel ? "button" : undefined} onClick={clicavel ? () => aoClicar(rotulo) : undefined}
-              title={`${rotulo}: ${num(v)} ocorrência(s) · ${pctTexto(v, total)} do total${clicavel ? " — clique para filtrar" : ""}`}>
+              title={`${rotulo}: ${num(v)} ${unidade} · ${pctTexto(v, total)} do total${clicavel ? " — clique para filtrar" : ""}`}>
               <span className="barra-rotulo">{rotulo}</span>
               <span className="viz-trilho"><span className="viz-barra" style={{ width: `${(v / max) * 100}%` }} /></span>
               <span className="barra-valor">{num(v)}</span>

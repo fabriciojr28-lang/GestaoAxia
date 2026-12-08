@@ -17,7 +17,7 @@ from .db import SessionLocal, criar_tabelas
 from . import pendencias
 from .routers import auth, cadastros, fechamento, movimentacoes, painel, pro
 from .routers import pendencias as rotas_pendencias
-from .routers import importacoes, ocorrencias, transferencias
+from .routers import importacoes, ocorrencias, planos_acao, transferencias
 from .security import gerar_hash
 
 
@@ -77,7 +77,7 @@ async def erro_validacao(_: Request, exc: RequestValidationError):
 
 for r in (auth.router, cadastros.router, movimentacoes.router, fechamento.router, pro.router, painel.router,
           rotas_pendencias.router, transferencias.router,
-          ocorrencias.router, importacoes.router):
+          ocorrencias.router, planos_acao.router, importacoes.router):
     app.include_router(r)
 
 

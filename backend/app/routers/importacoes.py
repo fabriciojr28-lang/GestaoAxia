@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import importar_ativos, importar_colaboradores, importar_pro
+from .. import importar_ativos, importar_colaboradores, importar_planos, importar_pro
 from ..vincular_equipe import vincular_pela_matriz
 from .. import models as m
 from ..db import get_db
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/importacoes", tags=["importações"])
 TAMANHO_MAXIMO = 20 * 1024 * 1024
 
 
-TIPOS = {"ativos", "pro", "ocorrencias", "efetivo", "faturamento", "equipe"}
+TIPOS = {"ativos", "pro", "ocorrencias", "efetivo", "faturamento", "equipe", "plano_acao"}
 
 
 def registrar(db: Session, tipo: str, nome: str, usuario: m.Usuario, relatorio: list[str]):
@@ -110,3 +110,9 @@ def vincular_equipe(u=Depends(pode_editar), db: Session = Depends(get_db)):
     registrar(db, "equipe", "Matriz de ativos (no sistema)", u, relatorio)
     db.commit()
     return {"relatorio": relatorio}
+
+
+@router.post("/plano-acao")
+def importar_plano_acao(arquivo: UploadFile = File(...), u=Depends(pode_editar), db: Session = Depends(get_db)):
+    """Export diário do Plano de Ação (aba Export): atualiza os planos e mantém o status atualizado no sistema."""
+    return _aplicar(db, arquivo, importar_planos.sincronizar, "export do Plano de Ação (aba Export)", "plano_acao", u)

@@ -110,6 +110,7 @@ export default function Layout() {
         { para: "/movimentacoes", rotulo: "Movimentações", icone: "movimentacoes" },
         { para: "/ativos", rotulo: "Meus ativos", icone: "cadastros" },
         { para: "/colaboradores", rotulo: "Minha equipe", icone: "colaboradores" },
+        { para: "/plano-acao", rotulo: "Plano de Ação", icone: "plano" },
         { para: "/pendencias", rotulo: "Pendências", icone: "pendencias" },
         { para: "/ocorrencias", rotulo: "Ocorrências", icone: "ocorrencias" },
       ] }]
@@ -121,6 +122,7 @@ export default function Layout() {
         { titulo: "Operação", itens: [
           { para: "/movimentacoes", rotulo: "Movimentações", icone: "movimentacoes" },
           { para: "/fechamento", rotulo: "Fechamento mensal", icone: "fechamento" },
+          { para: "/plano-acao", rotulo: "Plano de Ação", icone: "plano" },
           { para: "/pro", rotulo: "Evidências PRO", icone: "pro" },
           { para: "/pendencias", rotulo: "Pendências", icone: "pendencias" },
         ] },

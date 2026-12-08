@@ -532,3 +532,62 @@ class Ocorrencia(Base):
 
     ativo: Mapped[Ativo | None] = relationship()
     responsavel: Mapped[Coordenador | None] = relationship()
+
+
+# ---------------------------------------------------------------- plano de ação
+
+STATUS_PLANO = {"EXECUCAO": "Execução", "VERIFICACAO": "Verificação", "CONCLUIDO": "Concluído"}
+ORDEM_STATUS_PLANO = {"EXECUCAO": 0, "VERIFICACAO": 1, "CONCLUIDO": 2}
+CRITICIDADES_PLANO = {"ALTO": "Alto", "MODERADO": "Moderado", "BAIXO": "Baixo"}
+
+
+class PlanoAcao(Base):
+    """Plano de ação do export diário (ID P.A). A planilha atualiza os dados; o status pode ser
+    atualizado no sistema pelo coordenador e, nesse caso, a planilha só o muda quando traz um avanço novo."""
+
+    __tablename__ = "planos_acao"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    id_pa: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    data_registro: Mapped[date | None] = mapped_column(Date)
+    regional: Mapped[str] = mapped_column(String(80), default="")
+    projeto: Mapped[str] = mapped_column(String(150), default="")
+    origem: Mapped[str] = mapped_column(String(80), default="")
+    verificador: Mapped[str] = mapped_column(String(150), default="")
+    executor: Mapped[str] = mapped_column(String(150), default="")
+    responsaveis_copia: Mapped[str] = mapped_column(Text, default="")
+    area_avaliada: Mapped[str] = mapped_column(String(150), default="")
+    contratada: Mapped[str] = mapped_column(String(150), default="")
+    requisito: Mapped[str] = mapped_column(Text, default="")
+    descricao: Mapped[str] = mapped_column(Text, default="")
+    plano: Mapped[str] = mapped_column(Text, default="")
+    tema: Mapped[str] = mapped_column(String(150), default="")
+    nome_uo: Mapped[str] = mapped_column(String(120), default="")
+    ver_e_agir: Mapped[str] = mapped_column(String(10), default="")
+    criticidade: Mapped[str] = mapped_column(String(12), default="", index=True)
+    data_prazo: Mapped[date | None] = mapped_column(Date)
+    data_finalizado: Mapped[date | None] = mapped_column(Date)
+    status_prazo_planilha: Mapped[str] = mapped_column(String(40), default="")
+    status_planilha: Mapped[str] = mapped_column(String(12), default="EXECUCAO")  # o que a última planilha diz
+    status: Mapped[str] = mapped_column(String(12), default="EXECUCAO", index=True)  # status em vigor
+    andamento: Mapped[str] = mapped_column(Text, default="")  # comentário do coordenador
+    status_editado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
+    status_editado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ativo_id: Mapped[int | None] = mapped_column(ForeignKey("ativos.id", ondelete="SET NULL"), index=True)
+    na_ultima_planilha: Mapped[bool] = mapped_column(Boolean, default=True)
+    importado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+    atualizado_planilha_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+    ativo: Mapped[Ativo | None] = relationship()
+    editado_por: Mapped["Usuario | None"] = relationship()
+
+
+class VinculoProjeto(Base):
+    """Nome do 'Projeto' no export do plano de ação -> ativo do sistema (definido na tela quando não casa sozinho)."""
+
+    __tablename__ = "vinculos_projeto"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chave: Mapped[str] = mapped_column(String(200), unique=True)
+    projeto: Mapped[str] = mapped_column(String(200), default="")
+    ativo_id: Mapped[int | None] = mapped_column(ForeignKey("ativos.id", ondelete="CASCADE"))
