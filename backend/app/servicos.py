@@ -3,12 +3,32 @@ from calendar import monthrange
 from datetime import date
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import models as m
 from .texto import chave_busca, limpar_nome
+
+
+def na_equipe_sql(coordenador_id: int):
+    """Equipe de um coordenador: quem está ligado a ele no cadastro (EFETIVO) ou quem está
+    mobilizado em um ativo dele. Desmobilizados só contam pelo cadastro."""
+    return or_(
+        m.Colaborador.coordenador_id == coordenador_id,
+        and_(m.Colaborador.situacao != "DESMOBILIZADO",
+             m.Colaborador.ativo_atual_id.in_(select(m.Ativo.id).where(m.Ativo.coordenador_id == coordenador_id))),
+    )
+
+
+def na_equipe(colab: m.Colaborador, coordenador_id: int | None) -> bool:
+    """Mesma regra de na_equipe_sql, para um colaborador já carregado."""
+    if not coordenador_id:
+        return False
+    if colab.coordenador_id == coordenador_id:
+        return True
+    return (colab.situacao != "DESMOBILIZADO" and colab.ativo_atual is not None
+            and colab.ativo_atual.coordenador_id == coordenador_id)
 
 
 def primeiro_dia(valor: date) -> date:

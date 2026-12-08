@@ -10,7 +10,7 @@ from ..schemas import (
     CoordenadorIn, CoordenadorOut, MovimentacaoOut,
 )
 from ..security import equipe_interna, pode_editar, somente_admin, usuario_atual
-from ..servicos import aplicar_nome, salvar
+from ..servicos import aplicar_nome, na_equipe, na_equipe_sql, salvar
 from ..texto import chave_busca
 from .movimentacoes import serializar as serializar_mov
 
@@ -77,9 +77,11 @@ def meus_ativos(coordenador_id: int | None = None, u: m.Usuario = Depends(usuari
     alvo = u.coordenador_id if u.eh_coordenador else coordenador_id
     if not alvo:
         return []
+    # equipe de cada obra = quem está mobilizado nela, seja de qual cadastro for
     equipe = dict(db.execute(
         select(m.Colaborador.ativo_atual_id, func.count())
-        .where(m.Colaborador.coordenador_id == alvo, m.Colaborador.situacao != "DESMOBILIZADO")
+        .where(m.Colaborador.ativo_atual_id.in_(select(m.Ativo.id).where(m.Ativo.coordenador_id == alvo)),
+               m.Colaborador.situacao != "DESMOBILIZADO")
         .group_by(m.Colaborador.ativo_atual_id)).all())
     abertas = dict(db.execute(
         select(m.Pendencia.ativo_id, func.count())
@@ -194,7 +196,7 @@ def listar_colaboradores(
 ):
     consulta = select(m.Colaborador).order_by(m.Colaborador.nome)
     if u.eh_coordenador:
-        consulta = consulta.where(m.Colaborador.coordenador_id == u.coordenador_id)
+        consulta = consulta.where(na_equipe_sql(u.coordenador_id))
     if q:
         termo = f"%{chave_busca(q)}%"
         consulta = consulta.where(or_(m.Colaborador.chave.like(termo), m.Colaborador.matricula.like(f"%{q}%"),
@@ -202,7 +204,7 @@ def listar_colaboradores(
     if situacao:
         consulta = consulta.where(m.Colaborador.situacao == situacao)
     if coordenador_id:
-        consulta = consulta.where(m.Colaborador.coordenador_id == coordenador_id)
+        consulta = consulta.where(na_equipe_sql(coordenador_id))
     if ativo_id:
         consulta = consulta.where(m.Colaborador.ativo_atual_id == ativo_id)
     if tipo_engenharia:
@@ -215,7 +217,7 @@ def listar_colaboradores(
 
 def _colaborador_visivel(db: Session, obj_id: int, u: m.Usuario) -> m.Colaborador:
     obj = _buscar(db, m.Colaborador, obj_id, "Colaborador")
-    if u.eh_coordenador and obj.coordenador_id != u.coordenador_id:
+    if u.eh_coordenador and not na_equipe(obj, u.coordenador_id):
         raise HTTPException(404, "Colaborador não encontrado.")
     return obj
 

@@ -13,7 +13,7 @@ from .. import pendencias
 from ..db import get_db
 from ..schemas import RespostaTransferenciaIn, SolicitacaoTransferenciaIn, SolicitacaoTransferenciaOut
 from ..security import pode_lancar_movimentacao, usuario_atual
-from ..servicos import aplicar_movimentacao_no_colaborador, exigir_mes_aberto
+from ..servicos import aplicar_movimentacao_no_colaborador, exigir_mes_aberto, na_equipe
 
 router = APIRouter(prefix="/api/transferencias", tags=["transferências"])
 
@@ -66,7 +66,7 @@ def solicitar(dados: SolicitacaoTransferenciaIn, tarefas: BackgroundTasks, u=Dep
     colab = db.get(m.Colaborador, dados.colaborador_id)
     if not colab:
         raise HTTPException(422, "Colaborador não encontrado.")
-    if u.eh_coordenador and colab.coordenador_id != u.coordenador_id:
+    if u.eh_coordenador and not na_equipe(colab, u.coordenador_id):
         raise HTTPException(403, f"{colab.nome} não faz parte da sua equipe.")
     ativo = db.get(m.Ativo, dados.ativo_id)
     if not ativo:

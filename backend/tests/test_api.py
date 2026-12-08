@@ -203,3 +203,37 @@ def test_coordenador_ve_so_os_proprios_ativos(client, admin):
     assert [x["nome"] for x in client.get("/api/ativos/meus", params={"coordenador_id": b["id"]},
                                           headers=admin).json()] == ["SE BETA"]
     assert client.get("/api/ativos/meus", headers=admin).json() == []
+
+
+def test_equipe_do_coordenador_inclui_quem_esta_nos_ativos_dele(client, admin):
+    from conftest import entrar
+    a = client.post("/api/coordenadores", json={"nome": "Coordenador A"}, headers=admin).json()
+    b = client.post("/api/coordenadores", json={"nome": "Coordenador B"}, headers=admin).json()
+    obra_a = client.post("/api/ativos", json={"nome": "SE Alfa", "coordenador_id": a["id"]}, headers=admin).json()
+    obra_a2 = client.post("/api/ativos", json={"nome": "SE Gama", "coordenador_id": a["id"]}, headers=admin).json()
+    obra_b = client.post("/api/ativos", json={"nome": "SE Beta", "coordenador_id": b["id"]}, headers=admin).json()
+    novo = lambda nome, coord, obra, **x: client.post("/api/colaboradores", json={  # noqa: E731
+        "nome": nome, "coordenador_id": coord, "ativo_atual_id": obra, **x}, headers=admin).json()
+    do_cadastro = novo("Tecnico Cadastro", a["id"], obra_b["id"])        # EFETIVO diz A, está em obra de B
+    na_obra = novo("Tecnico Na Obra", b["id"], obra_a["id"])             # EFETIVO diz B, está em obra de A
+    novo("Tecnico Saiu", b["id"], obra_a["id"], situacao="DESMOBILIZADO")  # já saiu: não entra pela obra
+    fora = novo("Tecnico De B", b["id"], obra_b["id"])
+    r = client.post("/api/usuarios", json={"email": "a@teste.com", "nome": "Coord A", "perfil": "coordenador",
+                                       "coordenador_id": a["id"], "senha": "senha-coord-123"}, headers=admin)
+    assert r.status_code == 201, r.text
+    coord = entrar(client, "a@teste.com", "senha-coord-123")
+
+    nomes = {c["nome"] for c in client.get("/api/colaboradores", headers=coord).json()}
+    assert nomes == {"TECNICO CADASTRO", "TECNICO NA OBRA"}
+    assert client.get(f"/api/colaboradores/{na_obra['id']}", headers=coord).status_code == 200
+    assert client.get(f"/api/colaboradores/{fora['id']}", headers=coord).status_code == 404
+    assert {x["nome"]: x["colaboradores"] for x in client.get("/api/ativos/meus", headers=coord).json()} == {
+        "SE ALFA": 1, "SE GAMA": 0}
+    # pode lançar movimentação de quem está na obra dele, dentro dos próprios ativos
+    r = client.post("/api/movimentacoes", json={"colaborador_id": na_obra["id"], "tipo": "TRANSFERIDO",
+                                               "ativo_id": obra_a2["id"], "data_inicio": "2026-12-01"}, headers=coord)
+    assert r.status_code == 201, r.text
+    assert client.post("/api/movimentacoes", json={"colaborador_id": fora["id"], "tipo": "FOLGA",
+                                                  "data_inicio": "2026-12-01", "data_fim": "2026-12-05"},
+                       headers=coord).status_code == 403
+    assert do_cadastro["id"]

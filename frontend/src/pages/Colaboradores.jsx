@@ -155,7 +155,9 @@ export default function Colaboradores() {
       <header className="pagina-topo">
         <div>
           <h1>{pode.coordenador ? "Minha equipe" : "Colaboradores"}</h1>
-          <p className="subtitulo">Cadastro único do efetivo SST — substitui a planilha EFETIVO.</p>
+          <p className="subtitulo">{pode.coordenador
+            ? "Quem está ligado a você no EFETIVO e quem está mobilizado nos seus ativos."
+            : "Cadastro único do efetivo SST — substitui a planilha EFETIVO."}</p>
         </div>
         {pode.editar && (
           <button className="botao botao-primario" onClick={() => setEditando({ ...VAZIO })}>+ Novo colaborador</button>

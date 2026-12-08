@@ -14,7 +14,9 @@ from .. import models as m
 from ..db import get_db
 from ..schemas import MovimentacaoIn, MovimentacaoOut
 from ..security import pode_lancar_movimentacao, usuario_atual
-from ..servicos import aplicar_movimentacao_no_colaborador, exigir_mes_aberto, limites_mes, salvar
+from ..servicos import (
+    aplicar_movimentacao_no_colaborador, exigir_mes_aberto, limites_mes, na_equipe, na_equipe_sql, salvar,
+)
 from ..texto import chave_busca
 
 router = APIRouter(prefix="/api/movimentacoes", tags=["movimentações"])
@@ -31,7 +33,7 @@ def serializar(db: Session, mov: m.Movimentacao) -> MovimentacaoOut:
 def filtro_da_equipe(usuario: m.Usuario):
     """Para coordenador: movimentações de quem é da equipe dele, ou que ele mesmo lançou/é responsável."""
     return or_(
-        m.Colaborador.coordenador_id == usuario.coordenador_id,
+        na_equipe_sql(usuario.coordenador_id),
         m.Movimentacao.coordenador_id == usuario.coordenador_id,
         m.Movimentacao.criado_por_id == usuario.id,
     )
@@ -41,7 +43,7 @@ def _pode_mexer(usuario: m.Usuario, mov: m.Movimentacao) -> bool:
     if not usuario.eh_coordenador:
         return True
     return (mov.coordenador_id == usuario.coordenador_id or mov.criado_por_id == usuario.id
-            or mov.colaborador.coordenador_id == usuario.coordenador_id)
+            or na_equipe(mov.colaborador, usuario.coordenador_id))
 
 
 @router.get("", response_model=list[MovimentacaoOut])
@@ -85,12 +87,12 @@ def _validar(db: Session, dados: MovimentacaoIn, u: m.Usuario, checar_equipe: bo
         raise HTTPException(422, "Ativo não encontrado.")
     if dados.coordenador_id and not db.get(m.Coordenador, dados.coordenador_id):
         raise HTTPException(422, "Coordenador não encontrado.")
-    if checar_equipe and u.eh_coordenador and colab.coordenador_id != u.coordenador_id:
+    if checar_equipe and u.eh_coordenador and not na_equipe(colab, u.coordenador_id):
         raise HTTPException(403, f"{colab.nome} não faz parte da sua equipe. "
                                  "Peça ao coordenador dele(a) ou ao administrador.")
     if u.eh_coordenador and dados.tipo in m.TIPOS_COM_DESTINO and dados.ativo_id:
         destino = db.get(m.Ativo, dados.ativo_id)
-        if destino.coordenador_id and destino.coordenador_id != colab.coordenador_id:
+        if destino.coordenador_id and destino.coordenador_id not in (colab.coordenador_id, u.coordenador_id):
             dono = destino.coordenador.nome if destino.coordenador else "outro coordenador"
             raise HTTPException(409, f"{destino.nome} é da equipe de {dono}. Para levar {colab.nome} para lá, "
                                      "envie uma solicitação de transferência — ela vale depois que ele(a) aprovar.")
