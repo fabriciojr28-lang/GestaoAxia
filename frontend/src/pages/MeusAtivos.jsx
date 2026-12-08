@@ -73,7 +73,9 @@ export default function MeusAtivos() {
                 <tbody>
                   {lista.map((a) => (
                     <tr key={a.id}>
-                      <td className="forte">{a.nome}{a.codigo && <span className="suave"> · {a.codigo}</span>}
+                      <td className="forte">{a.nome}{a.numero_contrato
+                          ? <span className="suave"> · Contrato {a.numero_contrato}</span>
+                          : <span className="suave"> · sem nº de contrato</span>}
                         {!a.em_uso && <> <Etiqueta tipo="neutra">fora de uso</Etiqueta></>}</td>
                       <td>{[a.municipio, a.uf].filter(Boolean).join(" / ")}</td>
                       <td>{opcoes.situacoes_obra?.[a.situacao_obra] || a.situacao_obra}</td>

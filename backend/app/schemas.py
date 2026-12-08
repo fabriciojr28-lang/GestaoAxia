@@ -117,6 +117,7 @@ class AtivoIn(BaseModel):
     coordenador_id: int | None = None
     em_uso: bool = True
     codigo: str = Field("", max_length=20)
+    numero_contrato: str = Field("", max_length=60)
     tipo_ativo: str = ""
     efetivo: int | None = Field(None, ge=0)
     situacao_obra: str = ""
@@ -169,6 +170,7 @@ class AtivoOut(Base):
     coordenador: Ref | None = None
     em_uso: bool
     codigo: str = ""
+    numero_contrato: str = ""
     tipo_ativo: str = ""
     efetivo: int | None = None
     situacao_obra: str = ""

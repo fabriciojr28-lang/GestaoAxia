@@ -138,10 +138,12 @@ def test_coordenador_edita_equipe_e_ativos_e_planilha_nao_desfaz(client, admin):
 
     # ativo dele: edita situação/contatos; nome, código e dono ficam
     r = client.put(f"/api/ativos/{alfa['id']}", json={"nome": "Outro Nome", "coordenador_id": b["id"],
-                                                      "gestor_axia": "Fulano", "situacao_obra": "PARALISADA"},
+                                                      "gestor_axia": "Fulano", "situacao_obra": "PARALISADA",
+                                                      "numero_contrato": " 4500042164 "},
                    headers=coord)
     assert r.status_code == 200, r.text
     assert (r.json()["nome"], r.json()["coordenador_id"], r.json()["gestor_axia"]) == ("SE ALFA", a["id"], "Fulano")
+    assert r.json()["numero_contrato"] == "4500042164"
     assert client.put(f"/api/ativos/{beta['id']}", json={"nome": "SE Beta"}, headers=coord).status_code == 404
 
     # reimportar o EFETIVO não desfaz o que o coordenador gravou

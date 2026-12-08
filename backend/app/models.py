@@ -198,7 +198,9 @@ class Ativo(Auditoria, Base):
     coordenador_id: Mapped[int | None] = mapped_column(ForeignKey("coordenadores.id", ondelete="SET NULL"))
     em_uso: Mapped[bool] = mapped_column(Boolean, default=True)
     # campos da planilha "Gestao Ativos" (aba Matriz)
-    codigo: Mapped[str] = mapped_column(String(20), default="")  # ID do registro na Matriz (AX-001)
+    codigo: Mapped[str] = mapped_column(String(20), default="")  # ID do registro na Matriz (AX-001); uso interno
+    # preenchido pelos coordenadores no sistema; a planilha não mexe
+    numero_contrato: Mapped[str] = mapped_column(String(60), default="")
     tipo_ativo: Mapped[str] = mapped_column(String(10), default="")
     efetivo: Mapped[int | None] = mapped_column(Integer)
     situacao_obra: Mapped[str] = mapped_column(String(20), default="")

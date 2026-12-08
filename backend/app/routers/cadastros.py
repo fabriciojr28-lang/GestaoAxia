@@ -92,7 +92,7 @@ def meus_ativos(coordenador_id: int | None = None, u: m.Usuario = Depends(usuari
              "colaboradores": equipe.get(a.id, 0), "pendencias_abertas": abertas.get(a.id, 0)} for a in ativos]
 
 
-CAMPOS_TEXTO_ATIVO = ("codigo", "construtora", "gestor_axia", "telefone_gestor_axia",
+CAMPOS_TEXTO_ATIVO = ("codigo", "numero_contrato", "construtora", "gestor_axia", "telefone_gestor_axia",
                       "gestor_fiscalizacao", "telefone_fiscalizacao", "tecnico_sst")
 CAMPOS_ATIVO_MESCLA = ("numero", "tipo_engenharia", "uf", "municipio", "coordenador_id", "codigo", "tipo_ativo",
                        "efetivo", "situacao_obra", "situacao_tst", "construtora", "gestor_axia",

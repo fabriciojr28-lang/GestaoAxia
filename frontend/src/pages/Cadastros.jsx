@@ -6,7 +6,7 @@ import { useApp } from "../contexto";
 import { dataBR } from "../util";
 
 const ATIVO_VAZIO = {
-  nome: "", numero: "", codigo: "", tipo_engenharia: "", tipo_ativo: "", uf: "", municipio: "", coordenador_id: "", em_uso: true,
+  nome: "", numero: "", codigo: "", numero_contrato: "", tipo_engenharia: "", tipo_ativo: "", uf: "", municipio: "", coordenador_id: "", em_uso: true,
   efetivo: "", situacao_obra: "", situacao_tst: "", construtora: "", gestor_axia: "", telefone_gestor_axia: "",
   gestor_fiscalizacao: "", telefone_fiscalizacao: "", tecnico_sst: "", inicio_obra: "", energizacao_prevista: "",
   finalizacao_obra: "", observacoes: "",
@@ -40,7 +40,9 @@ export function FormAtivo({ inicial, aoSalvar, aoFechar, restrito = false }) {
   return (
     <form onSubmit={salvar} className="grade-form">
       <Campo rotulo="Nome do ativo / obra" largo><input value={form.nome} required disabled={restrito} onChange={(e) => muda("nome")(e.target.value)} /></Campo>
-      <Campo rotulo="Código (Matriz)"><input value={form.codigo} placeholder="AX-000" disabled={restrito} onChange={(e) => muda("codigo")(e.target.value)} /></Campo>
+      <Campo rotulo="Nº Contrato" dica={form.codigo ? `Registro na Matriz: ${form.codigo}` : undefined}>
+        <input value={form.numero_contrato} placeholder="Informe o nº do contrato" onChange={(e) => muda("numero_contrato")(e.target.value)} />
+      </Campo>
       <Campo rotulo="Nº do ativo"><input value={form.numero} onChange={(e) => muda("numero")(e.target.value)} /></Campo>
       <Campo rotulo="Tipo de engenharia"><Selecao valor={form.tipo_engenharia} aoMudar={muda("tipo_engenharia")} opcoes={opcoes.tipos_engenharia} vazio="Não informado" /></Campo>
       <Campo rotulo="Tipo de ativo"><Selecao valor={form.tipo_ativo} aoMudar={muda("tipo_ativo")} opcoes={opcoes.tipos_ativo} vazio="Não informado" /></Campo>
@@ -116,7 +118,8 @@ function Ativos() {
     return c;
   }, [colabs.dados]);
   const termo = busca.trim().toUpperCase();
-  const itens = listas.ativos.filter((a) => !termo || a.nome.includes(termo) || a.municipio.includes(termo) || a.codigo.includes(termo));
+  const itens = listas.ativos.filter((a) => !termo || a.nome.includes(termo) || a.municipio.includes(termo) || a.codigo.includes(termo)
+    || (a.numero_contrato || "").toUpperCase().includes(termo));
   const atualizar = () => { setEditando(null); setMesclando(null); recarregarListas(); colabs.recarregar(); };
 
   async function excluir(a) {
@@ -144,11 +147,11 @@ function Ativos() {
       <div className="tabela-caixa">
         <p className="chip-total">{itens.length} ativo(s)</p>
         <table className="tabela">
-          <thead><tr><th>Código</th><th>Ativo / obra</th><th>Engenharia</th><th>UF</th><th>Município</th><th>Situação da obra</th><th>Efetivo</th><th>Energização</th><th>Coordenador</th><th>Em campo</th><th aria-label="Ações" /></tr></thead>
+          <thead><tr><th>Nº Contrato</th><th>Ativo / obra</th><th>Engenharia</th><th>UF</th><th>Município</th><th>Situação da obra</th><th>Efetivo</th><th>Energização</th><th>Coordenador</th><th>Em campo</th><th aria-label="Ações" /></tr></thead>
           <tbody>
             {itens.map((a) => (
               <tr key={a.id} className={a.em_uso ? "" : "linha-inativa"}>
-                <td className="suave nowrap" title={a.numero ? `Nº ${a.numero}` : undefined}>{a.codigo}</td>
+                <td className="nowrap" title={a.codigo ? `Registro na Matriz: ${a.codigo}` : undefined}>{a.numero_contrato || <span className="suave">—</span>}</td>
                 <td className="forte" title={[a.construtora, a.tecnico_sst && `Técnico SST: ${a.tecnico_sst}`].filter(Boolean).join(" · ")}>{a.nome}</td>
                 <td>{opcoes.tipos_engenharia[a.tipo_engenharia] || ""}</td>
                 <td>{a.uf}</td><td>{a.municipio}</td>
