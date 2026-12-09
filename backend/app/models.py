@@ -108,6 +108,7 @@ CATEGORIAS_PENDENCIA = {
     "ATIVO_SEM_COORDENADOR": "Ativo sem coordenador",
     "COLABORADOR_CADASTRO": "Cadastro de colaborador",
     "PRO_DOCUMENTOS": "Evidências PRO",
+    "PRO_APROVAR": "Documento PRO a aprovar",
     "TRANSFERENCIA": "Transferência a aprovar",
     "MANUAL": "Lançada manualmente",
 }
@@ -631,3 +632,37 @@ class AcaoIncidente(Base):
     na_ultima_planilha: Mapped[bool] = mapped_column(Boolean, default=True)
     importado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     atualizado_planilha_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+STATUS_DOCUMENTO_PRO = {"AGUARDANDO": "Aguardando avaliação", "APROVADO": "Aprovado", "REPROVADO": "Reprovado"}
+
+
+class DocumentoPRO(Base):
+    """Arquivo de evidência do PRO (APR, PEX, CR, listas, fórum) enviado pelo sistema.
+    Fica aguardando o coordenador do ativo avaliar: aprovado, o documento conta como OK no registro do PRO."""
+
+    __tablename__ = "documentos_pro"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    registro_pro_id: Mapped[int] = mapped_column(ForeignKey("registros_pro.id", ondelete="CASCADE"), index=True)
+    campo: Mapped[str] = mapped_column(String(20))  # chave de DOCUMENTOS_PRO
+    ativo_id: Mapped[int] = mapped_column(ForeignKey("ativos.id", ondelete="CASCADE"), index=True)
+    coordenador_id: Mapped[int | None] = mapped_column(ForeignKey("coordenadores.id", ondelete="SET NULL"), index=True)
+    data_documento: Mapped[date] = mapped_column(Date, index=True)
+    arquivo_nome: Mapped[str] = mapped_column(String(255))
+    arquivo_salvo: Mapped[str] = mapped_column(String(80), unique=True)
+    tamanho: Mapped[int] = mapped_column(Integer, default=0)
+    tipo_conteudo: Mapped[str] = mapped_column(String(120), default="")
+    observacao: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="AGUARDANDO", index=True)
+    enviado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
+    enviado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    avaliado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
+    avaliado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    comentario_avaliacao: Mapped[str] = mapped_column(Text, default="")
+
+    registro: Mapped[RegistroPRO] = relationship()
+    ativo: Mapped[Ativo] = relationship()
+    coordenador: Mapped[Coordenador | None] = relationship()
+    enviado_por: Mapped[Usuario | None] = relationship(foreign_keys=[enviado_por_id])
+    avaliado_por: Mapped[Usuario | None] = relationship(foreign_keys=[avaliado_por_id])

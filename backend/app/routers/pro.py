@@ -1,12 +1,12 @@
 """Controle de evidências do PRO (Planejamento de Risco Operacional)."""
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .. import models as m
 from ..db import get_db
 from ..schemas import RegistroPROIn, RegistroPROOut
-from ..security import equipe_interna, pode_editar
+from ..security import equipe_interna, pode_editar, usuario_atual
 from ..servicos import salvar
 
 router = APIRouter(prefix="/api/pro", tags=["PRO"])
@@ -16,9 +16,14 @@ router = APIRouter(prefix="/api/pro", tags=["PRO"])
 def listar(
     ativo_id: int | None = None, coordenador_id: int | None = None, contratada_id: int | None = None,
     status: str = "", q: str = "", somente_em_aberto: bool = False,
-    _=Depends(equipe_interna), db: Session = Depends(get_db),
+    u=Depends(usuario_atual), db: Session = Depends(get_db),
 ):
+    """Equipe interna vê tudo; o coordenador, só o PRO das próprias obras."""
     consulta = select(m.RegistroPRO).order_by(m.RegistroPRO.data.desc(), m.RegistroPRO.id.desc())
+    if u.eh_coordenador:
+        consulta = consulta.where(or_(
+            m.RegistroPRO.coordenador_id == u.coordenador_id,
+            m.RegistroPRO.ativo_id.in_(select(m.Ativo.id).where(m.Ativo.coordenador_id == u.coordenador_id))))
     if ativo_id:
         consulta = consulta.where(m.RegistroPRO.ativo_id == ativo_id)
     if coordenador_id:

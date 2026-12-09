@@ -33,7 +33,7 @@ function Rotas() {
         <Route path="colaboradores" element={<Colaboradores />} />
         <Route path="pendencias" element={<Pendencias />} />
         <Route path="fechamento" element={interno(<Fechamento />)} />
-        <Route path="pro" element={interno(<Pro />)} />
+        <Route path="pro" element={<Pro />} />
         <Route path="ocorrencias" element={<Ocorrencias />} />
         <Route path="plano-acao" element={<PlanoAcao />} />
         <Route path="acoes-incidente" element={interno(<AcoesIncidente />)} />

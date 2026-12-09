@@ -18,7 +18,7 @@ from .engenharia import remapear_na_inicializacao
 from . import pendencias
 from .routers import auth, cadastros, fechamento, movimentacoes, painel, pro
 from .routers import pendencias as rotas_pendencias
-from .routers import acoes_incidente, importacoes, ocorrencias, planos_acao, transferencias
+from .routers import acoes_incidente, documentos_pro, importacoes, ocorrencias, planos_acao, transferencias
 from .security import gerar_hash
 
 
@@ -79,7 +79,7 @@ async def erro_validacao(_: Request, exc: RequestValidationError):
 
 for r in (auth.router, cadastros.router, movimentacoes.router, fechamento.router, pro.router, painel.router,
           rotas_pendencias.router, transferencias.router,
-          ocorrencias.router, planos_acao.router, acoes_incidente.router, importacoes.router):
+          ocorrencias.router, planos_acao.router, acoes_incidente.router, documentos_pro.router, importacoes.router):
     app.include_router(r)
 
 

@@ -135,6 +135,20 @@ preencher **ativo atual** e **coordenador** de quem está em branco (o coordenad
 O que já está preenchido e diverge da Matriz não é trocado: aparece no relatório para conferir. Técnico listado em
 mais de uma obra recebe só o coordenador (se for o mesmo); obras fora de uso ou com TST desmobilizado não contam.
 
+## Documentos do PRO (arquivamento e aprovação)
+
+Na aba **Evidências PRO › Documentos**, quem lança (equipe interna ou coordenador, este só nas próprias obras) usa
+**+ Arquivar documentos**: ativo, coordenador responsável, data, atividade do PRO (existente ou nova) e um arquivo
+por documento (APR, PEX, CR, Lista do fórum, Lista RPAC, Fórum de aprovação) — PDF, imagem, Office ou ZIP até 25 MB;
+o que não se aplica é marcado como N/A.
+
+- Cada arquivo fica **Aguardando avaliação** e o documento passa a *A validar* no registro. O coordenador do ativo
+  recebe **e-mail** (se o SMTP estiver configurado) e uma **pendência** "Documento PRO a aprovar".
+- O coordenador (ou admin/editor) abre o arquivo e **aprova** ou **reprova** (com motivo). Aprovado, o documento
+  vira **OK** e status documental, aderência, painéis e pendências do PRO se recalculam na hora.
+- A planilha Controle Evidências PRO não rebaixa documento aprovado ou aguardando avaliação no sistema.
+- Os arquivos ficam em `/dados/documentos_pro` (mesmo volume do banco na stack): inclua essa pasta no backup.
+
 ## Tipo de engenharia (Geração, Transmissão, Projetos Estratégicos)
 
 Seletor no topo de todas as abas (equipe interna), lembrado no navegador: filtra Painel, Ativos, Colaboradores,

@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { PainelImportacao } from "../components/Importar";
 import { Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados } from "../components/ui";
 import { useApp } from "../contexto";
 import { SeletorVisao, useVisao } from "../components/Graficos";
+import DocumentosPRO from "./ProDocumentos";
 import { DashPro } from "../components/Dashboards";
 import { dataBR, hojeISO, pct } from "../util";
 
@@ -84,8 +85,15 @@ export default function Pro() {
   const [editando, setEditando] = useState(null);
   const { dados: brutos, erro, carregando, recarregar } = useDados("/pro", filtros);
   const dados = brutos && brutos.filter(naEngenharia);
-  const contratadas = useDados("/contratadas");
+  const contratadas = useDados("/pro-documentos/contratadas"); // aberta também ao coordenador
   const [visao, setVisao] = useVisao("pro", "dashboard");
+  const aguardando = useDados("/pro-documentos", { status: "AGUARDANDO" });
+  const paraAvaliar = (aguardando.dados || []).filter((d) => d.pode_avaliar).length;
+  useEffect(() => { // link do e-mail: /pro?visao=documentos
+    if (params.get("visao") === "documentos") setVisao("documentos");
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const visoes = [["dashboard", "▦ Dashboard"], ["lista", "☰ Lista"],
+    ["documentos", `📎 Documentos${paraAvaliar ? ` · ${paraAvaliar} para avaliar` : (aguardando.dados?.length ? ` · ${aguardando.dados.length} aguardando` : "")}`]];
   const muda = (c) => (v) => setFiltros((f) => ({ ...f, [c]: v }));
 
   const paraForm = (r) => {
@@ -122,7 +130,8 @@ export default function Pro() {
           aoConcluir={recarregar} />
       )}
 
-      <SeletorVisao visao={visao} aoMudar={setVisao} />
+      <SeletorVisao visao={visao} aoMudar={setVisao} opcoes={visoes} />
+      {visao === "documentos" ? <DocumentosPRO aoMudar={() => { recarregar(); aguardando.recarregar(); }} /> : (<>
       <div className="filtros">
         <Campo rotulo="Atividade"><input type="search" placeholder="Buscar…" value={filtros.q} onChange={(e) => muda("q")(e.target.value)} /></Campo>
         <Campo rotulo="Ativo"><Selecao valor={filtros.ativo_id} aoMudar={muda("ativo_id")} opcoes={listas.ativos} vazio="Todos" /></Campo>
@@ -134,9 +143,10 @@ export default function Pro() {
           Só com documento em aberto
         </label>
       </div>
+      </>)}
 
-      <Erro>{erro}</Erro>
-      {carregando && !dados ? <Carregando /> : !dados?.length ? <Vazio>Nenhum registro encontrado.</Vazio>
+      {visao !== "documentos" && <Erro>{erro}</Erro>}
+      {visao === "documentos" ? null : carregando && !dados ? <Carregando /> : !dados?.length ? <Vazio>Nenhum registro encontrado.</Vazio>
         : visao === "dashboard" ? <DashPro lista={dados} base={brutos} opcoes={opcoes} /> : (
         <div className="tabela-caixa">
           <p className="chip-total">{dados.length} registro(s)</p>

@@ -76,6 +76,15 @@ def sincronizar(db: Session, arquivo: Path) -> list[str]:
     vistos: set[int] = set()
     n_novos = n_alterados = 0
     mudancas_docs = Counter()
+    # documentos avaliados/enviados pelo sistema: a planilha não rebaixa (aprovado = OK; enviado = A validar)
+    pelo_sistema: dict[tuple[int, str], str] = {}
+    for d in db.scalars(select(m.DocumentoPRO).order_by(m.DocumentoPRO.id)):
+        if d.status == "APROVADO":
+            pelo_sistema[(d.registro_pro_id, d.campo)] = "OK"
+        elif d.status == "AGUARDANDO" and pelo_sistema.get((d.registro_pro_id, d.campo)) != "OK":
+            pelo_sistema[(d.registro_pro_id, d.campo)] = "A_VALIDAR"
+    mantidos_sistema = 0
+
     for x in linhas:
         data_reg = _data(x.get("DATA"))
         if not data_reg:
@@ -116,6 +125,9 @@ def sincronizar(db: Session, arquivo: Path) -> list[str]:
         for campo, valor in valores.items():
             if valor in (None, "") or getattr(obj, campo) == valor:
                 continue
+            if campo in DOCS and (obj.id, campo) in pelo_sistema and valor != "OK" and valor != "NA":
+                mantidos_sistema += 1  # aprovado/enviado no sistema: planilha atrasada não desfaz
+                continue
             if campo in DOCS:
                 mudancas_docs[f"{getattr(obj, campo)} -> {valor}"] += 1
             setattr(obj, campo, valor)
@@ -147,6 +159,7 @@ def sincronizar(db: Session, arquivo: Path) -> list[str]:
         f"Registros atualizados: {n_alterados}"
         + (f" (documentos: {', '.join(f'{k} {q}x' for k, q in mudancas_docs.most_common())})" if mudancas_docs else ""),
         f"Registros excluídos (saíram da planilha): {n_excluidos}",
+        f"Documentos mantidos como enviados/aprovados no sistema: {mantidos_sistema}",
         f"Total de registros de PRO: {total} — com documentos em aberto: {abertos}",
         f"Ativos novos: {len({id(v) for v in r.ativos.values()}) - ativos_antes}",
         f"Contratadas novas: {len(r.contratadas) - contratadas_antes}",

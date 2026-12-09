@@ -72,7 +72,8 @@ def test_coordenador_so_ve_e_lanca_para_sua_equipe(client, admin):
 
     # o coordenador não acessa outras áreas
     assert client.get("/api/painel", headers=rafael).status_code == 403
-    assert client.get("/api/pro", headers=rafael).status_code == 403
+    pro = client.get("/api/pro", headers=rafael)  # vê o PRO, mas só das próprias obras
+    assert pro.status_code == 200 and pro.json() == []
     assert client.get("/api/fechamento?mes=2026-11-01", headers=rafael).status_code == 403
     assert client.post("/api/ativos", json={"nome": "X"}, headers=rafael).status_code == 403
     assert client.get(f"/api/colaboradores/{p2['id']}", headers=rafael).status_code == 404

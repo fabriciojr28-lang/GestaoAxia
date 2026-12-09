@@ -132,6 +132,7 @@ export default function Layout() {
         { para: "/ativos", rotulo: "Meus ativos", icone: "cadastros" },
         { para: "/colaboradores", rotulo: "Minha equipe", icone: "colaboradores" },
         { para: "/plano-acao", rotulo: "Plano de Ação", icone: "plano" },
+        { para: "/pro", rotulo: "Evidências PRO", icone: "pro" },
         { para: "/pendencias", rotulo: "Pendências", icone: "pendencias" },
         { para: "/ocorrencias", rotulo: "Ocorrências", icone: "ocorrencias" },
       ] }]

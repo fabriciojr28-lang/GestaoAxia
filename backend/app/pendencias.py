@@ -90,6 +90,18 @@ def _achados(db: Session) -> dict[str, dict]:
             add(f"pro-documentos:{p.id}", "PRO_DOCUMENTOS", f"PRO {p.ativo.nome} de {_br(p.data)}: documentação em aberto",
                 " ".join(partes), p.coordenador_id, ativo_id=p.ativo_id, registro_pro_id=p.id, prazo=p.prazo)
 
+    # documentos enviados pelo sistema aguardando o coordenador aprovar (um aviso por atividade)
+    aguardando: dict[int, list[m.DocumentoPRO]] = {}
+    for d in db.scalars(select(m.DocumentoPRO).where(m.DocumentoPRO.status == "AGUARDANDO")):
+        aguardando.setdefault(d.registro_pro_id, []).append(d)
+    for reg_id, docs in aguardando.items():
+        d = docs[0]
+        nomes = ", ".join(sorted({m.DOCUMENTOS_PRO.get(x.campo, x.campo) for x in docs}))
+        add(f"pro-aprovar:{reg_id}", "PRO_APROVAR", f"Aprovar documentos do PRO {d.ativo.nome} de {_br(d.registro.data)}",
+            f"Aguardando sua avaliação: {nomes}. Atividade: {d.registro.atividade[:200]}. "
+            "Abra Evidências PRO › Documentos para ver os arquivos e aprovar ou reprovar.",
+            d.coordenador_id, ativo_id=d.ativo_id, registro_pro_id=reg_id)
+
     for t in db.scalars(select(m.SolicitacaoTransferencia).where(m.SolicitacaoTransferencia.status == "PENDENTE")):
         origem = t.coordenador_origem.nome if t.coordenador_origem else "outra equipe"
         add(f"transferencia:{t.id}", "TRANSFERENCIA", f"Aprovar transferência de {t.colaborador.nome}",
@@ -251,7 +263,8 @@ def atualizar_agora(db: Session):
         db.commit()
 
 
-def notificar_coordenador(coordenador_id: int | None, assunto: str, texto: str):
+def notificar_coordenador(coordenador_id: int | None, assunto: str, texto: str, pagina: str = "movimentacoes",
+                          rotulo_link: str = "Abrir movimentações"):
     """E-mail avulso para um coordenador (ex.: resposta de transferência). Roda em segundo plano."""
     cfg = get_config()
     if not cfg.smtp_host or not coordenador_id:
@@ -261,14 +274,14 @@ def notificar_coordenador(coordenador_id: int | None, assunto: str, texto: str):
         para = destinatarios(db, coord) if coord else []
         if not para:
             return
-        link = f"{cfg.app_url}/movimentacoes" if cfg.app_url else ""
+        link = f"{cfg.app_url}/{pagina}" if cfg.app_url else ""
         linhas = [f"Olá, {coord.nome}.", "", texto, ""]
         if link:
             linhas += [f"Ver em: {link}", ""]
         corpo_txt = "\n".join(linhas + ["Mensagem automática do GestaoAxia — não responda."])
         corpo_html = (f"<div style='font-family:Arial,sans-serif;font-size:14px'><p>Olá, {html.escape(coord.nome)}.</p>"
                       f"<p>{html.escape(texto)}</p>"
-                      + (f"<p><a href='{html.escape(link)}'>Abrir movimentações</a></p>" if link else "")
+                      + (f"<p><a href='{html.escape(link)}'>{html.escape(rotulo_link)}</a></p>" if link else "")
                       + "<p style='color:#94a3b8;font-size:12px'>Mensagem automática do GestaoAxia — não responda.</p></div>")
         envio = m.EnvioEmail(coordenador_id=coordenador_id, destinatarios=", ".join(para)[:500], assunto=assunto[:200])
         try:

@@ -65,10 +65,12 @@ export function useVisao(aba, padrao = "lista") {
   return [visao, mudar];
 }
 
-export function SeletorVisao({ visao, aoMudar }) {
+const VISOES_PADRAO = [["dashboard", "▦ Dashboard"], ["lista", "☰ Lista"]];
+
+export function SeletorVisao({ visao, aoMudar, opcoes = VISOES_PADRAO }) {
   return (
     <div className="abas seletor-visao" role="tablist" aria-label="Forma de visualização">
-      {[["dashboard", "▦ Dashboard"], ["lista", "☰ Lista"]].map(([v, rotulo]) => (
+      {opcoes.map(([v, rotulo]) => (
         <button key={v} type="button" role="tab" aria-selected={visao === v} className={visao === v ? "ativa" : ""}
           onClick={() => aoMudar(v)}>{rotulo}</button>
       ))}
