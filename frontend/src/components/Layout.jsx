@@ -94,6 +94,27 @@ function useTabelasResponsivas(ref) {
   }, [ref]);
 }
 
+// abas sem ativo/coordenador: o filtro de engenharia não se aplica
+const SEM_ENGENHARIA = ["/usuarios", "/acoes-incidente"];
+
+/** Filtro geral por tipo de engenharia: vale para todas as abas e fica lembrado no navegador. */
+function BarraEngenharia() {
+  const { opcoes, engenharia, setEngenharia } = useApp();
+  const tipos = { "": "Todas", ...(opcoes?.tipos_engenharia || {}) };
+  return (
+    <div className={`barra-engenharia${engenharia ? " filtrando" : ""}`}>
+      <span className="barra-engenharia-rotulo">Tipo de engenharia</span>
+      <div className="abas" role="tablist" aria-label="Filtrar por tipo de engenharia">
+        {Object.entries(tipos).map(([k, rotulo]) => (
+          <button key={k || "todas"} type="button" role="tab" aria-selected={engenharia === k}
+            className={engenharia === k ? "ativa" : ""} onClick={() => setEngenharia(k)}>{rotulo}</button>
+        ))}
+      </div>
+      {engenharia && <span className="barra-engenharia-aviso">Todas as abas mostram só {tipos[engenharia]}.</span>}
+    </div>
+  );
+}
+
 const iniciais = (nome = "") => nome.split(" ").filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
 
 export default function Layout() {
@@ -129,8 +150,7 @@ export default function Layout() {
         ] },
         { titulo: "Cadastros", itens: [
           { para: "/colaboradores", rotulo: "Colaboradores", icone: "colaboradores" },
-          { para: "/cadastros", rotulo: "Ativos e listas", icone: "cadastros" },
-          { para: "/ativos", rotulo: "Ativos por coordenador", icone: "cadastros" },
+          { para: "/cadastros", rotulo: "Ativos", icone: "cadastros" },
           ...(pode.admin ? [{ para: "/usuarios", rotulo: "Usuários e acessos", icone: "usuarios" }] : []),
         ] },
       ];
@@ -190,6 +210,7 @@ export default function Layout() {
       </aside>
 
       <main className="conteudo" ref={conteudo}>
+        {pode.interno && !SEM_ENGENHARIA.includes(local.pathname) && <BarraEngenharia />}
         <Outlet />
       </main>
       <TrocarSenha aberto={senhaAberta} aoFechar={() => setSenhaAberta(false)} />

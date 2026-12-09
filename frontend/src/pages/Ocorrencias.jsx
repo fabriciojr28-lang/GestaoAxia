@@ -3,7 +3,7 @@ import Importar from "../components/Importar";
 import { Campo, Carregando, Erro, Etiqueta, Selecao, Vazio, useDados } from "../components/ui";
 import { useApp } from "../contexto";
 import { dataBR, hojeISO, num } from "../util";
-import { Barras, Indicador, contar } from "../components/Graficos";
+import { Barras, Indicador, PorEngenharia, contar } from "../components/Graficos";
 
 // Gravidade da classificação, da mais grave para a menos grave (ordem fixa da pirâmide).
 const GRUPOS = ["Fatalidade", "Com afastamento", "Sem afastamento", "Desvio crítico", "Quase acidente", "Outros"];
@@ -108,7 +108,7 @@ function inicioDoPeriodo(periodo) {
 const FILTROS_VAZIOS = { classificacao: "", uf: "", fornecedor: "", instalacao: "", tipo_empregado: "", segmento: "", compromisso_vida: "" };
 
 export default function Ocorrencias() {
-  const { pode } = useApp();
+  const { pode, naEngenharia } = useApp();
   const lista = useDados("/ocorrencias");
   const base = useDados("/ocorrencias/base");
   const [periodo, setPeriodo] = useState("12m");
@@ -120,7 +120,8 @@ export default function Ocorrencias() {
   const muda = (campo) => (v) => setF((x) => ({ ...x, [campo]: x[campo] === v ? "" : v }));
   const troca = (campo) => (v) => setF((x) => ({ ...x, [campo]: v }));
 
-  const todas = lista.dados || [];
+  const todasBrutas = lista.dados || [];
+  const todas = todasBrutas.filter(naEngenharia);
   const de = periodo === "livre" ? livre.de : inicioDoPeriodo(periodo);
   const ate = periodo === "livre" ? livre.ate : "";
   const opcoesDe = (campo) => [...new Set(todas.map((o) => o[campo]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
@@ -129,6 +130,8 @@ export default function Ocorrencias() {
     (!de || o.data >= de) && (!ate || o.data <= ate)
     && Object.entries(f).every(([k, v]) => !v || (k === "classificacao" ? grupoDe(o.classificacao) === v : o[k] === v))),
   [todas, de, ate, f]);
+  const noPeriodo = todasBrutas.filter((o) => (!de || o.data >= de) && (!ate || o.data <= ate)
+    && Object.entries(f).every(([k, v]) => !v || (k === "classificacao" ? grupoDe(o.classificacao) === v : o[k] === v)));
 
   const termo = busca.trim().toLowerCase();
   const naTabela = filtradas.filter((o) => !termo
@@ -194,6 +197,16 @@ export default function Ocorrencias() {
             <Indicador rotulo="Dias perdidos" valor={num(diasPerdidos)}
               detalhe={porGrupo.Fatalidade ? "sem os 6.000 dias debitados por fatalidade" : "acidentes com afastamento"} />
           </div>
+
+          {pode.interno && (
+            <PorEngenharia lista={noPeriodo} colunas={[
+              { rotulo: "Ocorrências", valor: (l) => num(l.length) },
+              { rotulo: "Com afastamento", valor: (l) => num(l.filter((o) => ["Com afastamento", "Fatalidade"].includes(grupoDe(o.classificacao))).length) },
+              { rotulo: "Sem afastamento", valor: (l) => num(l.filter((o) => grupoDe(o.classificacao) === "Sem afastamento").length) },
+              { rotulo: "Quase acidentes", valor: (l) => num(l.filter((o) => grupoDe(o.classificacao) === "Quase acidente").length) },
+              { rotulo: "Desvios críticos", valor: (l) => num(l.filter((o) => grupoDe(o.classificacao) === "Desvio crítico").length) },
+            ]} />
+          )}
 
           <div className="cartao viz-cartao">
             <h3>Ocorrências por mês</h3>

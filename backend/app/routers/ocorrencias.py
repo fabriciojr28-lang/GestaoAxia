@@ -37,6 +37,7 @@ def listar(u=Depends(usuario_atual), db: Session = Depends(get_db)):
         out = OcorrenciaOut.model_validate(o)
         coord = o.ativo.coordenador if o.ativo else o.responsavel
         out.coordenador = coord.nome if coord else ""
+        out.coordenador_id = coord.id if coord else None
         saida.append(out)
     return saida
 

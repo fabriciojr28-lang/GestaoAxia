@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .. import importar_acoes_incidente, importar_ativos, importar_colaboradores, importar_planos, importar_pro
 from ..vincular_equipe import vincular_pela_matriz
+from ..engenharia import remapear
 from .. import models as m
 from ..db import get_db
 from ..pendencias import atualizar_pendencias, utc
@@ -69,13 +70,13 @@ def _pendencias(db: Session) -> str:
 def _ativos(db: Session, arquivo) -> list[str]:
     relatorio = importar_ativos.sincronizar(db, arquivo)
     equipe = vincular_pela_matriz(db)
-    return relatorio + ["", "— Técnicos ligados pela Matriz —", *equipe, "", _pendencias(db)]
+    return relatorio + ["", "— Técnicos ligados pela Matriz —", *equipe, *remapear(db), "", _pendencias(db)]
 
 
 def _efetivo(db: Session, arquivo) -> list[str]:
     relatorio = importar_colaboradores.sincronizar_efetivo(db, arquivo)
     equipe = vincular_pela_matriz(db)  # completa quem o EFETIVO deixou sem ativo/coordenador
-    return relatorio + ["", "— Técnicos ligados pela Matriz de ativos —", *equipe, "", _pendencias(db)]
+    return relatorio + ["", "— Técnicos ligados pela Matriz de ativos —", *equipe, *remapear(db), "", _pendencias(db)]
 
 
 @router.post("/ativos")

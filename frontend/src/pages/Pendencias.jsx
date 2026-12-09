@@ -123,7 +123,7 @@ function SituacaoEmail({ situacao, aoVerificar, verificando }) {
       {situacao.coordenadores_sem_email.length > 0 && (
         <p className="erro-bloco">
           Sem e-mail cadastrado (não recebem aviso): <strong>{situacao.coordenadores_sem_email.join(", ")}</strong>.
-          Cadastre em Ativos e listas › Coordenadores.
+          Cadastre em Usuários e acessos › Coordenadores técnicos.
         </p>
       )}
       {situacao.envios.length > 0 && (
@@ -159,7 +159,7 @@ function SituacaoEmail({ situacao, aoVerificar, verificando }) {
 }
 
 export default function Pendencias() {
-  const { opcoes, listas, pode } = useApp();
+  const { opcoes, listas, pode, naEngenharia } = useApp();
   const [status, setStatus] = useState("ABERTA");
   const [coordenador, setCoordenador] = useState("");
   const [categoria, setCategoria] = useState("");
@@ -174,7 +174,8 @@ export default function Pendencias() {
 
   const atualizar = () => { setEditando(null); setResolvendo(null); lista.recarregar(); if (pode.interno) situacao.recarregar(); };
   const termo = busca.trim().toUpperCase();
-  const itens = (lista.dados || []).filter((p) => !termo || `${p.titulo} ${p.descricao} ${p.ativo?.nome || ""}`.toUpperCase().includes(termo));
+  const todosItens = (lista.dados || []).filter((p) => !termo || `${p.titulo} ${p.descricao} ${p.ativo?.nome || ""}`.toUpperCase().includes(termo));
+  const itens = todosItens.filter(naEngenharia);
   const hoje = hojeISO();
 
   async function verificar() {
@@ -247,7 +248,7 @@ export default function Pendencias() {
       {lista.dados && (itens.length === 0 ? (
         <Vazio>{status === "ABERTA" ? "Nenhuma pendência em aberto." : "Nenhuma pendência encontrada."}</Vazio>
       ) : visao === "dashboard" ? (
-        <DashPendencias lista={itens} opcoes={opcoes} />
+        <DashPendencias lista={itens} base={todosItens} opcoes={opcoes} />
       ) : (
         <div className="tabela-caixa">
           <p className="chip-total">{itens.length} pendência(s)</p>

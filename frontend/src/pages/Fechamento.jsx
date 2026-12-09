@@ -56,7 +56,7 @@ function FormLinha({ linha, aoSalvar, aoFechar }) {
 }
 
 export default function Fechamento() {
-  const { opcoes, pode } = useApp();
+  const { opcoes, pode, naEngenharia } = useApp();
   const [mes, setMes] = useState(mesAtualISO());
   const [busca, setBusca] = useState("");
   const [editando, setEditando] = useState(null);
@@ -64,10 +64,11 @@ export default function Fechamento() {
   const bloqueado = dados?.fechado && !pode.admin;
   const [visao, setVisao] = useVisao("fechamento", "dashboard");
 
-  const linhas = useMemo(() => {
+  const todasLinhas = useMemo(() => {
     const termo = busca.trim().toUpperCase();
     return (dados?.linhas || []).filter((l) => !termo || l.colaborador.nome.includes(termo) || (l.ativo?.nome || "").includes(termo));
   }, [dados, busca]);
+  const linhas = todasLinhas.filter(naEngenharia);
 
   async function acao(fn, msg) {
     try {
@@ -123,7 +124,7 @@ export default function Fechamento() {
           {pode.editar && <> Clique em <strong>Gerar / atualizar do mês</strong> para montar a partir do efetivo e das movimentações.</>}
         </Vazio>
       ) : visao === "dashboard" ? (
-        <DashFechamento linhas={linhas} opcoes={opcoes} />
+        <DashFechamento linhas={linhas} base={todasLinhas} opcoes={opcoes} />
       ) : (
         <div className="tabela-caixa">
           <p className="chip-total">{linhas.length} profissional(is)</p>

@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { num } from "../util";
+import { PorTecnico } from "./ui";
+import { useApp } from "../contexto";
 
 /** Gráficos e indicadores compartilhados pelos dashboards (uma série, uma cor, valores escritos). */
 
@@ -80,6 +82,80 @@ export function CartaoBarras({ titulo, nota, itens, total, unidade, vazio, aoCli
     <div className="cartao">
       <h3>{titulo}{nota && <span className="suave"> · {nota}</span>}</h3>
       <Barras itens={itens} total={total} unidade={unidade} vazio={vazio || "Sem dados com estes filtros."} aoClicar={aoClicar} ativo={ativo} />
+    </div>
+  );
+}
+
+export function Celula({ valor, max, alerta }) {
+  return (
+    <span className="celula-barra" title={num(valor)}>
+      <span className="celula-trilho">
+        {valor > 0 && <span className={`celula-marca${alerta ? " celula-alerta" : ""}`} style={{ width: `${(valor / (max || 1)) * 100}%` }} />}
+      </span>
+      <span className="celula-valor">{num(valor)}</span>
+    </span>
+  );
+}
+
+export function EfetivoPorAtivo({ linhas }) {
+  const [todos, setTodos] = useState(false);
+  if (!linhas.length) return <p className="suave">Nenhuma obra com efetivo informado.</p>;
+  const max = Math.max(...linhas.map((l) => l.efetivo));
+  const visiveis = todos ? linhas : linhas.slice(0, 10);
+  return (
+    <>
+      <table className="tabela tabela-compacta tabela-efetivo">
+        <thead><tr><th>Ativo</th><th>Coordenador</th><th>Efetivo da obra</th><th>Técnicos SST</th><th>Trabalhadores por técnico</th></tr></thead>
+        <tbody>
+          {visiveis.map((l) => (
+            <tr key={l.id}>
+              <td className="forte">{l.nome}</td>
+              <td className="suave">{l.coordenador || "sem coordenador"}</td>
+              <td><Celula valor={l.efetivo} max={max} /></td>
+              <td>{num(l.tecnicos)}</td>
+              <td><PorTecnico efetivo={l.efetivo} tecnicos={l.tecnicos} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {linhas.length > 10 && (
+        <button type="button" className="botao botao-pequeno botao-ver-mais" onClick={() => setTodos((v) => !v)}>
+          {todos ? "Mostrar só as 10 maiores" : `Ver todas as ${linhas.length} obras`}
+        </button>
+      )}
+    </>
+  );
+}
+
+
+/** Comparativo por tipo de engenharia: uma linha por tipo; clicar aplica o filtro geral. */
+export function PorEngenharia({ titulo = "Por tipo de engenharia", lista, colunas }) {
+  const { opcoes, engDe, engenharia, setEngenharia } = useApp();
+  const tipos = [...Object.entries(opcoes.tipos_engenharia), ["", "Não informado"]];
+  const linhas = tipos.map(([k, rotulo]) => [k, rotulo, lista.filter((x) => engDe(x) === k)])
+    .filter(([k, , l]) => k || l.length);
+  const totais = lista;
+  return (
+    <div className="cartao cartao-largo">
+      <h3>{titulo} <span className="suave">· clique para filtrar todo o sistema</span></h3>
+      <table className="tabela tabela-compacta tabela-painel">
+        <thead><tr><th>Tipo de engenharia</th>{colunas.map((c) => <th key={c.rotulo}>{c.rotulo}</th>)}</tr></thead>
+        <tbody>
+          {linhas.map(([k, rotulo, l]) => (
+            <tr key={k || "nenhum"} className={`linha-clicavel${engenharia === k && k ? " linha-selecionada" : ""}`}
+              onClick={() => k && setEngenharia(engenharia === k ? "" : k)}>
+              <td className="forte">{rotulo}</td>
+              {colunas.map((c) => <td key={c.rotulo}>{c.valor(l)}</td>)}
+            </tr>
+          ))}
+          {!engenharia && linhas.length > 1 && (
+            <tr className="linha-total">
+              <td className="forte">Total</td>
+              {colunas.map((c) => <td key={c.rotulo} className="forte">{c.valor(totais)}</td>)}
+            </tr>
+          )}
+        </tbody>
+      </table>
     </div>
   );
 }

@@ -536,6 +536,7 @@ class OcorrenciaOut(Base):
     instalacao: str
     instalacao_original: str
     ativo_id: int | None
+    coordenador_id: int | None = None
     coordenador: str = ""
     segmento: str
     gravidade: str

@@ -29,7 +29,7 @@ function Rotas() {
       <Route element={<Layout />}>
         <Route index element={interno(<Painel />)} />
         <Route path="movimentacoes" element={<Movimentacoes />} />
-        <Route path="ativos" element={<MeusAtivos />} />
+        <Route path="ativos" element={pode.coordenador ? <MeusAtivos /> : <Navigate to="/cadastros" replace />} />
         <Route path="colaboradores" element={<Colaboradores />} />
         <Route path="pendencias" element={<Pendencias />} />
         <Route path="fechamento" element={interno(<Fechamento />)} />

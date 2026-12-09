@@ -558,3 +558,11 @@ button.viz-linha:hover, button.viz-linha:focus-visible { background: var(--super
   .plano-detalhe, .plano-editar, .vinculos li { grid-template-columns: 1fr; }
 }
 .linha-selecionada td { background: #eef4ff; }
+
+/* Filtro geral por tipo de engenharia */
+.barra-engenharia { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 18px; }
+.barra-engenharia .abas { margin: 0; }
+.barra-engenharia-rotulo { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--suave); }
+.barra-engenharia.filtrando .abas { background: #dbe7ff; box-shadow: inset 0 0 0 1px #9fbcf5; }
+.barra-engenharia-aviso { font-size: 13px; color: var(--primaria); font-weight: 600; }
+.linha-total td { background: #f4f6fa; border-top: 2px solid var(--borda); }

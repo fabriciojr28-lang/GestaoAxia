@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from .. import models as m
 from ..db import get_db
+from ..engenharia import Mapa
 from ..security import equipe_interna, usuario_atual
 from ..servicos import mes_esta_fechado, movimentacoes_do_mes, primeiro_dia
 
@@ -38,13 +39,61 @@ def opcoes(_=Depends(usuario_atual)):
     }
 
 
+def _comparativo(db: Session, mapa: Mapa) -> list[dict]:
+    """Números lado a lado por tipo de engenharia (sempre sobre tudo, sem filtro)."""
+    hoje = date.today()
+    linhas = {k: {"tipo": k, "rotulo": r, "ativos": 0, "efetivo_obras": 0, "tecnicos": 0, "pendencias_abertas": 0,
+                  "pro_registros": 0, "pro_completos": 0, "planos_abertos": 0, "planos_fora_prazo": 0,
+                  "ocorrencias_12m": 0} for k, r in m.TIPOS_ENGENHARIA.items()}
+    linhas[""] = {**linhas["TRANSMISSAO"], "tipo": "", "rotulo": "Não informado"}
+    linhas[""] = {k: (0 if isinstance(v, int) else v) for k, v in linhas[""].items()}
+
+    def soma(tipo, campo, n=1):
+        linhas.get(tipo or "", linhas[""])[campo] += n
+
+    em_uso = {}
+    for a in db.scalars(select(m.Ativo).where(m.Ativo.em_uso.is_(True))):
+        em_uso[a.id] = a.tipo_engenharia
+        soma(a.tipo_engenharia, "ativos")
+        soma(a.tipo_engenharia, "efetivo_obras", a.efetivo or 0)
+    # técnicos = mobilizados numa obra em uso (mesma conta da aba Ativos)
+    for c in db.scalars(select(m.Colaborador).where(m.Colaborador.situacao != "DESMOBILIZADO")):
+        if c.ativo_atual_id in em_uso:
+            soma(em_uso[c.ativo_atual_id], "tecnicos")
+    for p in db.scalars(select(m.Pendencia).where(m.Pendencia.status == "ABERTA")):
+        soma(mapa.de(p.ativo_id, p.coordenador_id, p.colaborador_id), "pendencias_abertas")
+    for r in db.scalars(select(m.RegistroPRO)):
+        t = mapa.de(r.ativo_id, r.coordenador_id)
+        soma(t, "pro_registros")
+        soma(t, "pro_completos", r.status_documental == "Completo")
+    for p in db.scalars(select(m.PlanoAcao).where(m.PlanoAcao.status != "CONCLUIDO")):
+        t = mapa.de(p.ativo_id)
+        soma(t, "planos_abertos")
+        soma(t, "planos_fora_prazo", bool(p.data_prazo and p.data_prazo < hoje))
+    for o in db.scalars(select(m.Ocorrencia).where(m.Ocorrencia.data >= hoje - timedelta(days=365))):
+        soma(mapa.de(o.ativo_id, o.coordenador_id), "ocorrencias_12m")
+    saida = [linhas[k] for k in m.TIPOS_ENGENHARIA]
+    if any(v for k, v in linhas[""].items() if isinstance(v, int)):
+        saida.append(linhas[""])
+    return saida
+
+
 @router.get("/painel")
-def painel(mes: date | None = None, _=Depends(equipe_interna), db: Session = Depends(get_db)):
+def painel(mes: date | None = None, engenharia: str | None = None, _=Depends(equipe_interna),
+           db: Session = Depends(get_db)):
+    """Indicadores gerais. Com `engenharia` (TRANSMISSAO, GERACAO, PROJETOS), só o que é daquele tipo."""
     mes = primeiro_dia(mes or date.today())
-    colaboradores = db.scalars(select(m.Colaborador)).all()
+    mapa = Mapa(db)
+    engenharia = engenharia if engenharia in m.TIPOS_ENGENHARIA else None
+    comparativo = _comparativo(db, mapa)
+
+    def ok(tipo: str) -> bool:
+        return not engenharia or tipo == engenharia
+
+    colaboradores = [c for c in db.scalars(select(m.Colaborador)).all() if ok(mapa.colaborador.get(c.id, ""))]
     ativos_em_campo = [c for c in colaboradores if c.situacao != "DESMOBILIZADO"]
 
-    movs = movimentacoes_do_mes(db, mes)
+    movs = [x for x in movimentacoes_do_mes(db, mes) if ok(mapa.de(x.ativo_id, x.coordenador_id, x.colaborador_id))]
     movs_iniciadas = [x for x in movs if x.data_inicio >= mes]
     dias = Counter()
     em_folga_ferias = set()
@@ -59,10 +108,12 @@ def painel(mes: date | None = None, _=Depends(equipe_interna), db: Session = Dep
     hoje = date.today()
     fora_hoje: dict[str, set[int]] = {"FOLGA": set(), "FERIAS": set(), "AFASTADO": set()}
     for x in movimentacoes_do_mes(db, primeiro_dia(hoje)):
+        if not ok(mapa.de(x.ativo_id, x.coordenador_id, x.colaborador_id)):
+            continue
         if x.tipo in fora_hoje and x.data_inicio <= hoje <= (x.data_fim or x.data_inicio):
             fora_hoje[x.tipo].add(x.colaborador_id)
 
-    pro = db.scalars(select(m.RegistroPRO)).all()
+    pro = [r for r in db.scalars(select(m.RegistroPRO)).all() if ok(mapa.de(r.ativo_id, r.coordenador_id))]
     status_pro = Counter(r.status_documental for r in pro)
     docs_em_aberto = Counter()
     docs_a_validar = Counter()
@@ -74,10 +125,11 @@ def painel(mes: date | None = None, _=Depends(equipe_interna), db: Session = Dep
             elif valor == "A_VALIDAR":
                 docs_a_validar[rotulo] += 1
 
-    fechamento = db.scalars(select(m.FechamentoMensal).where(m.FechamentoMensal.mes == mes)).all()
+    fechamento = [f for f in db.scalars(select(m.FechamentoMensal).where(m.FechamentoMensal.mes == mes)).all()
+                  if ok(mapa.de(f.ativo_id, f.coordenador_id, f.colaborador_id))]
 
     # ---------------------------------------------------------- obras, pendências e visão por coordenador
-    ativos = [a for a in db.scalars(select(m.Ativo)) if a.em_uso]
+    ativos = [a for a in db.scalars(select(m.Ativo)) if a.em_uso and ok(a.tipo_engenharia)]
     por_situacao_obra = Counter(m.SITUACOES_OBRA.get(a.situacao_obra, "Não informado") for a in ativos)
     proximas = sorted((a for a in ativos if a.energizacao_prevista and hoje <= a.energizacao_prevista <= hoje + timedelta(days=90)),
                       key=lambda a: a.energizacao_prevista)
@@ -85,10 +137,12 @@ def painel(mes: date | None = None, _=Depends(equipe_interna), db: Session = Dep
     na_obra = Counter(c.ativo_atual_id for c in ativos_em_campo if c.ativo_atual_id)
     andamento_sem_equipe = sorted(a.nome for a in ativos if a.situacao_obra == "EM_ANDAMENTO" and not na_obra[a.id])
 
-    abertas = db.scalars(select(m.Pendencia).where(m.Pendencia.status == "ABERTA")).all()
+    abertas = [p for p in db.scalars(select(m.Pendencia).where(m.Pendencia.status == "ABERTA")).all()
+               if ok(mapa.de(p.ativo_id, p.coordenador_id, p.colaborador_id))]
     vencidas = [p for p in abertas if p.prazo and p.prazo < hoje]
     um_ano = hoje - timedelta(days=365)
-    ocorr = db.scalars(select(m.Ocorrencia).where(m.Ocorrencia.data >= um_ano)).all()
+    ocorr = [o for o in db.scalars(select(m.Ocorrencia).where(m.Ocorrencia.data >= um_ano)).all()
+             if ok(mapa.de(o.ativo_id, o.coordenador_id))]
     com_login = set(db.scalars(select(m.Usuario.coordenador_id).where(
         m.Usuario.perfil == "coordenador", m.Usuario.ativo.is_(True))))
     fora_ids = set().union(*fora_hoje.values())
@@ -98,6 +152,8 @@ def painel(mes: date | None = None, _=Depends(equipe_interna), db: Session = Dep
         meus_ativos = {a.id for a in ativos if a.coordenador_id == co.id}
         equipe = [c for c in ativos_em_campo
                   if c.coordenador_id == co.id or (c.ativo_atual_id in meus_ativos)]
+        if engenharia and not meus_ativos and not equipe:
+            continue  # coordenador sem nada deste tipo de engenharia
         coordenadores.append({
             "id": co.id, "nome": co.nome, "login": co.id in com_login,
             "ativos": len(meus_ativos),
@@ -125,12 +181,14 @@ def painel(mes: date | None = None, _=Depends(equipe_interna), db: Session = Dep
 
     return {
         "mes": mes.isoformat(),
+        "engenharia": engenharia,
+        "por_engenharia": comparativo,
         "mes_fechado": mes_esta_fechado(db, mes),
         "efetivo": {
             "total": len(colaboradores),
             "em_campo": len(ativos_em_campo),
             "por_situacao": {k: sum(1 for c in colaboradores if c.situacao == k) for k in m.SITUACOES_COLABORADOR},
-            "por_tipo_engenharia": dict(Counter(m.TIPOS_ENGENHARIA.get(c.tipo_engenharia, "Não informado")
+            "por_tipo_engenharia": dict(Counter(m.TIPOS_ENGENHARIA.get(mapa.colaborador.get(c.id), "Não informado")
                                                 for c in ativos_em_campo)),
             "por_coordenador": dict(por_coord.most_common()),
             "cadastros_incompletos": sum(1 for c in colaboradores if c.pendencias_cadastro),

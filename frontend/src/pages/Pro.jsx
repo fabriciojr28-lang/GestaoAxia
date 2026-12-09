@@ -78,11 +78,12 @@ const NOVO = {
 };
 
 export default function Pro() {
-  const { opcoes, listas, pode } = useApp();
+  const { opcoes, listas, pode, naEngenharia } = useApp();
   const [params] = useSearchParams();
   const [filtros, setFiltros] = useState({ ativo_id: "", coordenador_id: "", contratada_id: "", status: "", q: "", somente_em_aberto: params.get("aberto") === "1" });
   const [editando, setEditando] = useState(null);
-  const { dados, erro, carregando, recarregar } = useDados("/pro", filtros);
+  const { dados: brutos, erro, carregando, recarregar } = useDados("/pro", filtros);
+  const dados = brutos && brutos.filter(naEngenharia);
   const contratadas = useDados("/contratadas");
   const [visao, setVisao] = useVisao("pro", "dashboard");
   const muda = (c) => (v) => setFiltros((f) => ({ ...f, [c]: v }));
@@ -136,7 +137,7 @@ export default function Pro() {
 
       <Erro>{erro}</Erro>
       {carregando && !dados ? <Carregando /> : !dados?.length ? <Vazio>Nenhum registro encontrado.</Vazio>
-        : visao === "dashboard" ? <DashPro lista={dados} opcoes={opcoes} /> : (
+        : visao === "dashboard" ? <DashPro lista={dados} base={brutos} opcoes={opcoes} /> : (
         <div className="tabela-caixa">
           <p className="chip-total">{dados.length} registro(s)</p>
           <table className="tabela">

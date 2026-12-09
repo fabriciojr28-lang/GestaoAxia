@@ -14,6 +14,7 @@ from sqlalchemy import select
 from . import models as m
 from .config import get_config
 from .db import SessionLocal, criar_tabelas
+from .engenharia import remapear_na_inicializacao
 from . import pendencias
 from .routers import auth, cadastros, fechamento, movimentacoes, painel, pro
 from .routers import pendencias as rotas_pendencias
@@ -46,6 +47,7 @@ async def verificar_pendencias_periodicamente(minutos: int):
 async def ciclo_de_vida(_: FastAPI):
     criar_tabelas()
     garantir_admin()
+    remapear_na_inicializacao(SessionLocal)
     minutos = get_config().pendencias_verificar_minutos
     tarefa = asyncio.create_task(verificar_pendencias_periodicamente(minutos)) if minutos > 0 else None
     yield

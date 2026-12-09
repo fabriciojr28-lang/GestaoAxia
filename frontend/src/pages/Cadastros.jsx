@@ -1,11 +1,12 @@
-import { useMemo, useState } from "react";
-import { api } from "../api";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { api, baixar } from "../api";
 import { PainelImportacao } from "../components/Importar";
-import { Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados } from "../components/ui";
+import { Busca, Campo, Carregando, Erro, Etiqueta, Modal, PorTecnico, Selecao, Vazio, avisar, confirmar, limparVazios, useDados } from "../components/ui";
 import { useApp } from "../contexto";
 import { SeletorVisao, useVisao } from "../components/Graficos";
 import { DashAtivos } from "../components/Dashboards";
-import { dataBR } from "../util";
+import { dataBR, hojeISO } from "../util";
 
 const ATIVO_VAZIO = {
   nome: "", numero: "", codigo: "", numero_contrato: "", tipo_engenharia: "", tipo_ativo: "", uf: "", municipio: "", coordenador_id: "", em_uso: true,
@@ -108,29 +109,52 @@ function Mesclar({ origem, aoFechar, aoConcluir }) {
   );
 }
 
+const USO = { EM_USO: "Em uso", FORA: "Fora de uso", TODOS: "Todos" };
+const FILTROS_ATIVOS = { q: "", coordenador_id: "", situacao_obra: "", uf: "", uso: "EM_USO" };
+
 function Ativos() {
-  const { opcoes, listas, pode, recarregarListas } = useApp();
-  const [busca, setBusca] = useState("");
+  const { opcoes, listas, pode, recarregarListas, engenharia } = useApp();
+  const { dados, erro, carregando, recarregar } = useDados("/ativos/resumo");
+  const [f, setF] = useState(FILTROS_ATIVOS);
   const [editando, setEditando] = useState(null);
   const [mesclando, setMesclando] = useState(null);
-  const colabs = useDados("/colaboradores");
+  const [exportando, setExportando] = useState(false);
   const [visao, setVisao] = useVisao("ativos", "dashboard");
-  const contagem = useMemo(() => {
-    const c = {};
-    (colabs.dados || []).forEach((x) => x.ativo_atual_id && x.situacao !== "DESMOBILIZADO" && (c[x.ativo_atual_id] = (c[x.ativo_atual_id] || 0) + 1));
-    return c;
-  }, [colabs.dados]);
-  const termo = busca.trim().toUpperCase();
-  const itens = listas.ativos.filter((a) => !termo || a.nome.includes(termo) || a.municipio.includes(termo) || a.codigo.includes(termo)
-    || (a.numero_contrato || "").toUpperCase().includes(termo));
-  const atualizar = () => { setEditando(null); setMesclando(null); recarregarListas(); colabs.recarregar(); };
+  const muda = (c) => (v) => setF((x) => ({ ...x, [c]: v }));
+  const todos = dados || [];
+  const ufs = [...new Set(todos.map((a) => a.uf).filter(Boolean))].sort();
+
+  const termo = f.q.trim().toUpperCase();
+  const semEngenharia = todos.filter((a) => (f.uso === "TODOS" || a.em_uso === (f.uso === "EM_USO"))
+    && (!f.coordenador_id || String(a.coordenador_id) === f.coordenador_id)
+    && (!f.situacao_obra || a.situacao_obra === f.situacao_obra)
+    && (!f.uf || a.uf === f.uf)
+    && (!termo || a.nome.includes(termo) || a.municipio.includes(termo) || a.codigo.includes(termo)
+      || (a.numero_contrato || "").toUpperCase().includes(termo)));
+  const itens = semEngenharia.filter((a) => !engenharia || a.tipo_engenharia === engenharia);
+  const tecnicos = Object.fromEntries(todos.map((a) => [a.id, a.colaboradores]));
+  const filtrosAtivos = Object.entries(f).some(([k, v]) => (k === "uso" ? v !== "EM_USO" : v));
+  const atualizar = () => { setEditando(null); setMesclando(null); recarregarListas(); recarregar(); };
+
+  async function exportar() {
+    setExportando(true);
+    try {
+      const uso = { EM_USO: true, FORA: false }[f.uso];
+      await baixar("/ativos/exportar", { engenharia, coordenador_id: f.coordenador_id, situacao_obra: f.situacao_obra, uf: f.uf,
+        q: f.q.trim(), em_uso: uso === undefined ? "todos" : String(uso) }, `ativos_${hojeISO()}.xlsx`);
+    } catch (e) {
+      avisar(e.message, "erro");
+    } finally {
+      setExportando(false);
+    }
+  }
 
   async function excluir(a) {
     if (!confirmar(`Excluir o ativo ${a.nome}?`)) return;
     try {
       await api(`/ativos/${a.id}`, { method: "DELETE" });
       avisar("Ativo excluído.");
-      recarregarListas();
+      atualizar();
     } catch (e) {
       avisar(e.message, "erro");
     }
@@ -140,31 +164,46 @@ function Ativos() {
     <>
       <SeletorVisao visao={visao} aoMudar={setVisao} />
       <div className="filtros">
-        <Campo rotulo="Buscar"><input type="search" value={busca} placeholder="Ativo, código ou município…" onChange={(e) => setBusca(e.target.value)} /></Campo>
+        <Campo rotulo="Buscar"><input type="search" value={f.q} placeholder="Ativo, contrato ou município…" onChange={(e) => muda("q")(e.target.value)} /></Campo>
+        <Campo rotulo="Coordenador"><Selecao valor={f.coordenador_id} aoMudar={muda("coordenador_id")} opcoes={listas.coordenadores} vazio="Todos" /></Campo>
+        <Campo rotulo="Situação da obra"><Selecao valor={f.situacao_obra} aoMudar={muda("situacao_obra")} opcoes={opcoes.situacoes_obra} vazio="Todas" /></Campo>
+        <Campo rotulo="UF"><Selecao valor={f.uf} aoMudar={muda("uf")} opcoes={ufs} vazio="Todas" /></Campo>
+        <Campo rotulo="Uso"><Selecao valor={f.uso} aoMudar={muda("uso")} opcoes={USO} vazio={null} /></Campo>
+        {filtrosAtivos && <button className="botao botao-pequeno" onClick={() => setF(FILTROS_ATIVOS)}>Limpar filtros</button>}
         <div className="espaco" />
+        <button className="botao" onClick={exportar} disabled={exportando || !itens.length}
+          title="Planilha com aba de dashboard, lista de ativos e equipe SST, com os filtros desta tela">
+          {exportando ? "Gerando…" : "⬇ Exportar Excel"}
+        </button>
         {pode.editar && (
-          <button className="botao botao-primario" onClick={() => setEditando({ ...ATIVO_VAZIO })}>
+          <button className="botao botao-primario" onClick={() => setEditando({ ...ATIVO_VAZIO, tipo_engenharia: engenharia })}>
             + Novo ativo
           </button>
         )}
       </div>
-      {visao === "dashboard" ? <DashAtivos ativos={itens} tecnicos={contagem} opcoes={opcoes} /> : (
+      <Erro>{erro}</Erro>
+      {carregando && !dados ? <Carregando /> : !itens.length ? <Vazio>Nenhum ativo com estes filtros.</Vazio>
+        : visao === "dashboard" ? <DashAtivos ativos={itens} base={semEngenharia} tecnicos={tecnicos} opcoes={opcoes} /> : (
       <div className="tabela-caixa">
         <p className="chip-total">{itens.length} ativo(s)</p>
         <table className="tabela">
-          <thead><tr><th>Nº Contrato</th><th>Ativo / obra</th><th>Engenharia</th><th>UF</th><th>Município</th><th>Situação da obra</th><th>Efetivo</th><th>Energização</th><th>Coordenador</th><th>Em campo</th><th aria-label="Ações" /></tr></thead>
+          <thead><tr><th>Nº Contrato</th><th>Ativo / obra</th><th>Engenharia</th><th>Local</th><th>Situação da obra</th><th>Efetivo</th><th>Técnicos SST</th><th>Por técnico</th><th>Energização</th><th>Coordenador</th><th>Pendências</th><th aria-label="Ações" /></tr></thead>
           <tbody>
             {itens.map((a) => (
               <tr key={a.id} className={a.em_uso ? "" : "linha-inativa"}>
                 <td className="nowrap" title={a.codigo ? `Registro na Matriz: ${a.codigo}` : undefined}>{a.numero_contrato || <span className="suave">—</span>}</td>
-                <td className="forte" title={[a.construtora, a.tecnico_sst && `Técnico SST: ${a.tecnico_sst}`].filter(Boolean).join(" · ")}>{a.nome}</td>
-                <td>{opcoes.tipos_engenharia[a.tipo_engenharia] || ""}</td>
-                <td>{a.uf}</td><td>{a.municipio}</td>
+                <td className="forte" title={[a.construtora, a.tecnico_sst && `Técnico SST: ${a.tecnico_sst}`].filter(Boolean).join(" · ")}>
+                  {a.nome}{!a.em_uso && <> <Etiqueta tipo="neutra">fora de uso</Etiqueta></>}
+                </td>
+                <td>{opcoes.tipos_engenharia[a.tipo_engenharia] || <span className="falta">—</span>}</td>
+                <td>{[a.municipio, a.uf].filter(Boolean).join(" / ")}</td>
                 <td>{a.situacao_obra && <Etiqueta tipo={COR_OBRA[a.situacao_obra]}>{opcoes.situacoes_obra?.[a.situacao_obra]}</Etiqueta>}</td>
-                <td>{a.efetivo ?? ""}</td>
+                <td>{a.efetivo ? a.efetivo.toLocaleString("pt-BR") : <span className="suave">—</span>}</td>
+                <td>{a.colaboradores || <span className="suave">0</span>}</td>
+                <td>{a.em_uso && <PorTecnico efetivo={a.efetivo} tecnicos={a.colaboradores} />}</td>
                 <td className="nowrap">{a.energizacao_prevista ? dataBR(a.energizacao_prevista) : ""}</td>
                 <td>{a.coordenador?.nome || <span className="falta">—</span>}</td>
-                <td>{contagem[a.id] || ""}</td>
+                <td>{a.pendencias_abertas ? <Link to="/pendencias"><Etiqueta tipo="vermelha">{a.pendencias_abertas}</Etiqueta></Link> : <span className="suave">0</span>}</td>
                 <td className="nowrap acoes-linha">
                   {pode.editar && (
                     <button className="botao botao-pequeno" onClick={() => setEditando(a)}>Editar</button>
@@ -188,8 +227,8 @@ function Ativos() {
   );
 }
 
-/** Lista simples (coordenadores ou contratadas): nome + extras. */
-function ListaSimples({ caminho, titulo, extras = [], novo, aoMudar }) {
+/** Lista simples (coordenadores técnicos): nome + extras. */
+export function ListaSimples({ caminho, titulo, extras = [], novo, aoMudar }) {
   const { pode } = useApp();
   const { dados, erro, carregando, recarregar } = useDados(caminho);
   const [editando, setEditando] = useState(null);
@@ -274,35 +313,20 @@ function ListaSimples({ caminho, titulo, extras = [], novo, aoMudar }) {
 
 export default function Cadastros() {
   const { recarregarListas, pode } = useApp();
-  const [aba, setAba] = useState("ativos");
   return (
     <section>
       <header className="pagina-topo">
         <div>
-          <h1>Ativos e cadastros</h1>
-          <p className="subtitulo">Listas usadas em todo o sistema. Nomes repetidos (com ou sem acento) são bloqueados.</p>
+          <h1>Ativos</h1>
+          <p className="subtitulo">Obras e ativos com efetivo, técnicos SST mobilizados, situação e coordenador. Use o filtro de engenharia no topo para ver Geração, Transmissão ou Projetos Estratégicos.</p>
         </div>
       </header>
-      <div className="abas">
-        <button className={aba === "ativos" ? "ativa" : ""} onClick={() => setAba("ativos")}>Ativos / obras</button>
-        <button className={aba === "coord" ? "ativa" : ""} onClick={() => setAba("coord")}>Coordenadores técnicos</button>
-        <button className={aba === "contr" ? "ativa" : ""} onClick={() => setAba("contr")}>Contratadas</button>
-      </div>
-      {aba === "ativos" && pode.editar && (
+      {pode.editar && (
         <PainelImportacao tipo="ativos" caminho="/importacoes/ativos" titulo="Atualizar ativos pela planilha Gestão de Ativos"
-          descricao="Aba Matriz. Inclui obras novas, atualiza situação, datas, gestores e equipe SST e mescla nomes duplicados. Célula vazia não apaga dado; nenhuma movimentação é perdida."
+          descricao="Aba Matriz. Inclui obras novas, atualiza situação, datas, gestores e equipe SST e mescla nomes duplicados. Célula vazia não apaga dado; nenhuma movimentação é perdida. Ativo sem tipo de engenharia é completado pelo nome (SE/LT = Transmissão, UHE/EOL = Geração) ou pelo coordenador."
           aoConcluir={recarregarListas} />
       )}
-      {aba === "ativos" && <Ativos />}
-      {aba === "coord" && (
-        <ListaSimples caminho="/coordenadores" titulo="coordenador" novo={{ nome: "", apelido: "", email: "", em_atividade: true }} aoMudar={recarregarListas}
-          extras={[
-            { campo: "apelido", rotulo: "Nome curto", dica: "Como aparece nas planilhas antigas" },
-            { campo: "email", rotulo: "E-mail", dica: "Recebe os avisos de pendências. Mais de um: separe por vírgula" },
-            { campo: "em_atividade", rotulo: "Em atividade", tipo: "bool", exibir: (v) => (v ? <Etiqueta tipo="verde">sim</Etiqueta> : <Etiqueta>não</Etiqueta>) },
-          ]} />
-      )}
-      {aba === "contr" && <ListaSimples caminho="/contratadas" titulo="contratada" novo={{ nome: "" }} />}
+      <Ativos />
     </section>
   );
 }

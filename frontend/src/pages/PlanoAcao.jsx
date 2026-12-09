@@ -5,7 +5,7 @@ import { Busca, Campo, Carregando, Erro, Etiqueta, Selecao, Vazio, avisar, useDa
 import { useApp } from "../contexto";
 import { SeletorVisao, useVisao } from "../components/Graficos";
 import { dataBR, hojeISO, num } from "../util";
-import { Barras, Indicador, contar } from "../components/Graficos";
+import { Barras, Indicador, PorEngenharia, contar } from "../components/Graficos";
 
 const CRITICIDADES = ["Alto", "Moderado", "Baixo"];
 const COR_CRITICIDADE = { Alto: "vermelha", Moderado: "laranja", Baixo: "neutra" };
@@ -148,7 +148,7 @@ function PorCoordenador({ lista }) {
 }
 
 export default function PlanoAcao() {
-  const { pode } = useApp();
+  const { pode, naEngenharia } = useApp();
   const { dados, erro, carregando, recarregar, setDados } = useDados("/planos-acao");
   const [status, setStatus] = useState("ABERTOS");
   const [f, setF] = useState(FILTROS_VAZIOS);
@@ -160,12 +160,13 @@ export default function PlanoAcao() {
   const troca = (campo) => (v) => setF((x) => ({ ...x, [campo]: v }));
   const alterna = (campo) => (v) => setF((x) => ({ ...x, [campo]: x[campo] === v ? "" : v }));
 
-  const todos = dados || [];
+  const todosBrutos = dados || [];
+  const todos = todosBrutos.filter(naEngenharia);
   const hoje = hojeISO();
   const semana = emDias(hoje, 7);
   const opcoesDe = (campo) => [...new Set(todos.map((p) => p[campo]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
 
-  const filtrados = useMemo(() => todos.filter((p) => {
+  const passa = (p) => {
     if (status === "ABERTOS" && p.status === "CONCLUIDO") return false;
     if (!["ABERTOS", "TODOS"].includes(status) && p.status !== status) return false;
     if (f.prazo === "semana") {
@@ -174,7 +175,9 @@ export default function PlanoAcao() {
     if (f.faixa && faixaDe(p) !== f.faixa) return false;
     if (f.coordenador && (p.coordenador || "Sem coordenador") !== f.coordenador) return false;
     return ["criticidade", "ativo", "contratada", "origem", "tema"].every((k) => !f[k] || (p[k] || "") === f[k]);
-  }), [todos, status, f, hoje, semana]);
+  };
+  const baseFiltros = todosBrutos.filter(passa); // sem o filtro de engenharia: para a divisão por tipo
+  const filtrados = baseFiltros.filter(naEngenharia);
 
   const termo = busca.trim().toLowerCase();
   const naTabela = filtrados.filter((p) => !termo
@@ -284,6 +287,15 @@ export default function PlanoAcao() {
             </div>
           </div>
 
+          {!pode.coordenador && (
+            <PorEngenharia lista={baseFiltros} colunas={[
+              { rotulo: "Em aberto", valor: (l) => num(l.filter((p) => p.status !== "CONCLUIDO").length) },
+              { rotulo: "Fora do prazo", valor: (l) => num(l.filter((p) => p.prazo === "Fora do prazo").length) },
+              { rotulo: "Criticidade alta", valor: (l) => num(l.filter((p) => p.status !== "CONCLUIDO" && p.criticidade === "Alto").length) },
+              { rotulo: "Em verificação", valor: (l) => num(l.filter((p) => p.status === "VERIFICACAO").length) },
+              { rotulo: "Atualizados no sistema", valor: (l) => num(l.filter((p) => p.editado_por).length) },
+            ]} />
+          )}
           {!pode.coordenador && <PorCoordenador lista={filtrados} />}
           </>)}
 

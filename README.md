@@ -135,6 +135,25 @@ preencher **ativo atual** e **coordenador** de quem está em branco (o coordenad
 O que já está preenchido e diverge da Matriz não é trocado: aparece no relatório para conferir. Técnico listado em
 mais de uma obra recebe só o coordenador (se for o mesmo); obras fora de uso ou com TST desmobilizado não contam.
 
+## Tipo de engenharia (Geração, Transmissão, Projetos Estratégicos)
+
+Seletor no topo de todas as abas (equipe interna), lembrado no navegador: filtra Painel, Ativos, Colaboradores,
+Movimentações, Fechamento, PRO, Pendências, Plano de Ação e Ocorrências. Cada dashboard tem a tabela
+**Por tipo de engenharia** (clicar numa linha aplica o filtro) e o Painel compara os três tipos lado a lado.
+
+Regra única (`backend/app/engenharia.py`): registro ligado a ativo usa o tipo do ativo; colaborador usa o da obra onde
+está mobilizado; sem ativo, o tipo predominante nas obras do coordenador. O remapeamento roda ao iniciar e a cada
+importação da Matriz/EFETIVO: ativo sem tipo recebe pelo nome (SE/LT = Transmissão, UHE/EOL/UFV = Geração) ou pelo
+coordenador, e o colaborador mobilizado passa a ter o tipo da obra (exceto o que o coordenador gravou).
+
+## Aba Ativos e exportação em Excel
+
+A aba **Ativos** reúne cadastro, filtros (coordenador, situação, UF, uso), dashboard com efetivo × técnicos SST por obra
+e a lista. **Exportar Excel** gera a planilha com os filtros da tela: aba *Dashboard* (indicadores, resumos por
+engenharia, coordenador, situação e UF, gráficos, próximas energizações e obras sem técnico), aba *Ativos* (tabela
+com filtro) e aba *Equipe SST* (sem CPF nem contato pessoal). O cadastro de coordenadores técnicos fica em
+**Usuários e acessos**.
+
 ## Dashboards em cada aba
 
 Colaboradores, Ativos / obras, Evidências do PRO, Movimentações, Pendências, Fechamento mensal e Plano de Ação têm
@@ -219,7 +238,7 @@ A aba **Pendências** junta o que cada coordenador precisa resolver:
 A cada `PENDENCIAS_VERIFICAR_MINUTOS` o sistema confere as regras e manda **um e-mail por coordenador**
 com todas as pendências em aberto dele quando surge alguma nova, e um lembrete a cada
 `EMAIL_LEMBRETE_DIAS` enquanto houver pendência. O e-mail sai para o campo **E-mail** do coordenador
-(Ativos e listas › Coordenadores) e para os logins de perfil coordenador ligados a ele.
+(Usuários e acessos › Coordenadores técnicos) e para os logins de perfil coordenador ligados a ele.
 Configuração SMTP na stack: `SMTP_HOST` (vazio = desligado), `SMTP_PORTA`, `SMTP_USUARIO`, `SMTP_SENHA`,
 `SMTP_REMETENTE`, `SMTP_SEGURANCA` (STARTTLS/SSL/NENHUMA) e `APP_URL` (link no e-mail). Na aba há
 "Testar e-mail" (admin) e o histórico dos últimos envios.

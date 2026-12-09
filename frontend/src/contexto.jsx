@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api, quandoSessaoExpirar, token } from "./api";
 
 const Contexto = createContext(null);
@@ -9,6 +9,34 @@ export function ProvedorApp({ children }) {
   const [carregando, setCarregando] = useState(Boolean(token.get()));
   const [opcoes, setOpcoes] = useState(null);
   const [listas, setListas] = useState({ coordenadores: [], ativos: [] });
+  // filtro geral por tipo de engenharia (TRANSMISSAO, GERACAO, PROJETOS), lembrado no navegador
+  const [engenharia, setEngenhariaEstado] = useState(() => localStorage.getItem("gestaoaxia.engenharia") || "");
+  const setEngenharia = useCallback((v) => {
+    localStorage.setItem("gestaoaxia.engenharia", v || "");
+    setEngenhariaEstado(v || "");
+  }, []);
+
+  /** Tipo de engenharia de qualquer registro: o do ativo; senão o do próprio cadastro; senão o predominante
+   *  nas obras do coordenador (mesma regra do servidor). */
+  const engDe = useMemo(() => {
+    const porAtivo = new Map(listas.ativos.map((a) => [a.id, a.tipo_engenharia]));
+    const contagem = new Map();
+    listas.ativos.forEach((a) => {
+      if (!a.coordenador_id || !a.tipo_engenharia) return;
+      const c = contagem.get(a.coordenador_id) || {};
+      c[a.tipo_engenharia] = (c[a.tipo_engenharia] || 0) + (a.em_uso ? 4 : 1);
+      contagem.set(a.coordenador_id, c);
+    });
+    const porCoord = new Map([...contagem].map(([k, c]) => [k, Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]]));
+    return (r) => {
+      if (!r) return "";
+      const ativo = r.ativo_atual_id ?? r.ativo_id ?? r.ativo?.id;
+      const desmob = r.situacao === "DESMOBILIZADO";
+      return (!desmob && porAtivo.get(ativo)) || r.tipo_engenharia || porAtivo.get(ativo)
+        || porCoord.get(r.coordenador_id ?? r.coordenador?.id) || "";
+    };
+  }, [listas.ativos]);
+  const naEngenharia = useCallback((r) => !engenharia || engDe(r) === engenharia, [engenharia, engDe]);
 
   const sair = useCallback(() => {
     token.limpar();
@@ -52,7 +80,8 @@ export function ProvedorApp({ children }) {
 
   return (
     <Contexto.Provider
-      value={{ usuario, carregando, opcoes, listas, recarregarListas, entrar, sair, pode: permissoes }}
+      value={{ usuario, carregando, opcoes, listas, recarregarListas, entrar, sair, pode: permissoes,
+        engenharia: permissoes.interno ? engenharia : "", setEngenharia, engDe, naEngenharia: permissoes.interno ? naEngenharia : () => true }}
     >
       {children}
     </Contexto.Provider>

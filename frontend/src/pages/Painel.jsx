@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Carregando, Erro, Etiqueta, PorTecnico, useDados } from "../components/ui";
+import { Celula, EfetivoPorAtivo } from "../components/Graficos";
 import { dataBR, mesAtualISO, mesBR, num, pct } from "../util";
+import { useApp } from "../contexto";
 
 function Indicador({ rotulo, valor, detalhe, destaque, para }) {
   const conteudo = (
@@ -36,47 +38,6 @@ function Barras({ dados, cor = "azul", vazio = "Sem dados" }) {
 }
 
 /** Valor com barra proporcional dentro da célula da tabela (compara coordenadores de relance). */
-function Celula({ valor, max, alerta }) {
-  return (
-    <span className="celula-barra" title={num(valor)}>
-      <span className="celula-trilho">
-        {valor > 0 && <span className={`celula-marca${alerta ? " celula-alerta" : ""}`} style={{ width: `${(valor / (max || 1)) * 100}%` }} />}
-      </span>
-      <span className="celula-valor">{num(valor)}</span>
-    </span>
-  );
-}
-
-function EfetivoPorAtivo({ linhas }) {
-  const [todos, setTodos] = useState(false);
-  if (!linhas.length) return <p className="suave">Nenhuma obra com efetivo informado.</p>;
-  const max = Math.max(...linhas.map((l) => l.efetivo));
-  const visiveis = todos ? linhas : linhas.slice(0, 10);
-  return (
-    <>
-      <table className="tabela tabela-compacta tabela-efetivo">
-        <thead><tr><th>Ativo</th><th>Coordenador</th><th>Efetivo da obra</th><th>Técnicos SST</th><th>Trabalhadores por técnico</th></tr></thead>
-        <tbody>
-          {visiveis.map((l) => (
-            <tr key={l.id}>
-              <td className="forte">{l.nome}</td>
-              <td className="suave">{l.coordenador || "sem coordenador"}</td>
-              <td><Celula valor={l.efetivo} max={max} /></td>
-              <td>{num(l.tecnicos)}</td>
-              <td><PorTecnico efetivo={l.efetivo} tecnicos={l.tecnicos} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {linhas.length > 10 && (
-        <button type="button" className="botao botao-pequeno botao-ver-mais" onClick={() => setTodos((v) => !v)}>
-          {todos ? "Mostrar só as 10 maiores" : `Ver todas as ${linhas.length} obras`}
-        </button>
-      )}
-    </>
-  );
-}
-
 function PorCoordenador({ linhas }) {
   if (!linhas.length) return null;
   const max = (campo) => Math.max(...linhas.map((l) => l[campo]));
@@ -116,9 +77,42 @@ function PorCoordenador({ linhas }) {
   );
 }
 
+/** Geração × Transmissão × Projetos Estratégicos lado a lado (sempre sobre tudo). Clicar filtra o sistema. */
+function ComparativoEngenharia({ linhas, ativo, aoEscolher }) {
+  const cols = [
+    ["Ativos em uso", (l) => num(l.ativos)],
+    ["Efetivo nas obras", (l) => num(l.efetivo_obras)],
+    ["Técnicos SST nas obras", (l) => num(l.tecnicos)],
+    ["Trabalhadores por técnico", (l) => <PorTecnico efetivo={l.efetivo_obras} tecnicos={l.tecnicos} />],
+    ["Pendências abertas", (l) => num(l.pendencias_abertas)],
+    ["PRO completos", (l) => (l.pro_registros ? `${num(l.pro_completos)} de ${num(l.pro_registros)} (${pct(l.pro_completos / l.pro_registros)})` : "—")],
+    ["Planos de ação abertos", (l) => (l.planos_abertos
+      ? <>{num(l.planos_abertos)}{l.planos_fora_prazo > 0 && <> <Etiqueta tipo="vermelha">⚠ {l.planos_fora_prazo} fora do prazo</Etiqueta></>}</>
+      : "0")],
+    ["Ocorrências 12 meses", (l) => num(l.ocorrencias_12m)],
+  ];
+  return (
+    <div className="tabela-caixa">
+      <table className="tabela tabela-painel">
+        <thead><tr><th>Tipo de engenharia</th>{cols.map(([r]) => <th key={r}>{r}</th>)}</tr></thead>
+        <tbody>
+          {linhas.map((l) => (
+            <tr key={l.tipo || "nenhum"} className={`linha-clicavel${ativo && ativo === l.tipo ? " linha-selecionada" : ""}`}
+              onClick={() => l.tipo && aoEscolher(ativo === l.tipo ? "" : l.tipo)} title={l.tipo ? "Clique para filtrar todo o sistema por este tipo" : undefined}>
+              <td className="forte">{l.rotulo}</td>
+              {cols.map(([r, f]) => <td key={r}>{f(l)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function Painel() {
   const [mes, setMes] = useState(mesAtualISO());
-  const { dados: d, erro, carregando } = useDados("/painel", { mes });
+  const { engenharia, setEngenharia } = useApp();
+  const { dados: d, erro, carregando } = useDados("/painel", { mes, engenharia }, [engenharia]);
 
   return (
     <section>
@@ -135,6 +129,9 @@ export default function Painel() {
       <Erro>{erro}</Erro>
       {carregando && !d ? <Carregando /> : d && (
         <>
+          <h2 className="secao-titulo">Por tipo de engenharia</h2>
+          <ComparativoEngenharia linhas={d.por_engenharia} ativo={engenharia} aoEscolher={setEngenharia} />
+
           <h2 className="secao-titulo">Efetivo</h2>
           <div className="indicadores">
             <Indicador rotulo="Em campo" valor={num(d.efetivo.em_campo)} detalhe={`de ${num(d.efetivo.total)} cadastrados`} para="/colaboradores" />

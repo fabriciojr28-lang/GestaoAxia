@@ -138,7 +138,7 @@ function FormColaborador({ inicial, aoSalvar, aoFechar, somenteLeitura }) {
 }
 
 export default function Colaboradores() {
-  const { opcoes, listas, pode, usuario, recarregarListas } = useApp();
+  const { opcoes, listas, pode, usuario, recarregarListas, naEngenharia } = useApp();
   const podeAlterar = pode.editar || pode.coordenador;
   const novo = () => setEditando({ ...VAZIO, coordenador_id: pode.coordenador ? String(usuario.coordenador_id) : "" });
   const [params] = useSearchParams();
@@ -146,7 +146,8 @@ export default function Colaboradores() {
     q: "", situacao: "", coordenador_id: "", tipo_engenharia: "", pendentes: params.get("pendentes") === "1",
   });
   const [editando, setEditando] = useState(null);
-  const { dados, erro, carregando, recarregar } = useDados("/colaboradores", filtros);
+  const { dados: brutos, erro, carregando, recarregar } = useDados("/colaboradores", filtros);
+  const dados = brutos && brutos.filter(naEngenharia);
   const [visao, setVisao] = useVisao("colaboradores", "dashboard");
   const muda = (campo) => (v) => setFiltros((f) => ({ ...f, [campo]: v }));
   const [vinculando, setVinculando] = useState(false);
@@ -227,9 +228,6 @@ export default function Colaboradores() {
             <Campo rotulo="Coordenador">
               <Selecao valor={filtros.coordenador_id} aoMudar={muda("coordenador_id")} opcoes={listas.coordenadores} vazio="Todos" />
             </Campo>
-            <Campo rotulo="Engenharia">
-              <Selecao valor={filtros.tipo_engenharia} aoMudar={muda("tipo_engenharia")} opcoes={opcoes.tipos_engenharia} vazio="Todas" />
-            </Campo>
           </>
         )}
         <label className="check">
@@ -240,7 +238,7 @@ export default function Colaboradores() {
 
       <Erro>{erro}</Erro>
       {carregando && !dados ? <Carregando /> : !dados?.length ? <Vazio>Nenhum colaborador encontrado.</Vazio>
-        : visao === "dashboard" ? <DashColaboradores lista={dados} opcoes={opcoes} /> : (
+        : visao === "dashboard" ? <DashColaboradores lista={dados} base={brutos} opcoes={opcoes} /> : (
         <div className="tabela-caixa">
           <p className="chip-total">{dados.length} colaborador(es)</p>
           <table className="tabela">

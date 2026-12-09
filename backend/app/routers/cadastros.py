@@ -77,19 +77,49 @@ def meus_ativos(coordenador_id: int | None = None, u: m.Usuario = Depends(usuari
     alvo = u.coordenador_id if u.eh_coordenador else coordenador_id
     if not alvo:
         return []
-    # equipe de cada obra = quem está mobilizado nela, seja de qual cadastro for
+    return resumo_ativos(db, alvo)
+
+
+def resumo_ativos(db: Session, coordenador_id: int | None = None) -> list[dict]:
+    """Ativos com os técnicos SST mobilizados (equipe da obra, seja de qual cadastro for) e as pendências abertas."""
+    consulta = select(m.Ativo).order_by(m.Ativo.nome)
+    if coordenador_id:
+        consulta = consulta.where(m.Ativo.coordenador_id == coordenador_id)
+    ativos = db.scalars(consulta).all()
+    ids = [a.id for a in ativos]
     equipe = dict(db.execute(
         select(m.Colaborador.ativo_atual_id, func.count())
-        .where(m.Colaborador.ativo_atual_id.in_(select(m.Ativo.id).where(m.Ativo.coordenador_id == alvo)),
-               m.Colaborador.situacao != "DESMOBILIZADO")
+        .where(m.Colaborador.ativo_atual_id.in_(ids), m.Colaborador.situacao != "DESMOBILIZADO")
         .group_by(m.Colaborador.ativo_atual_id)).all())
     abertas = dict(db.execute(
         select(m.Pendencia.ativo_id, func.count())
-        .where(m.Pendencia.coordenador_id == alvo, m.Pendencia.status == "ABERTA")
+        .where(m.Pendencia.ativo_id.in_(ids), m.Pendencia.status == "ABERTA")
         .group_by(m.Pendencia.ativo_id)).all())
-    ativos = db.scalars(select(m.Ativo).where(m.Ativo.coordenador_id == alvo).order_by(m.Ativo.nome)).all()
     return [{**AtivoOut.model_validate(a).model_dump(mode="json"),
              "colaboradores": equipe.get(a.id, 0), "pendencias_abertas": abertas.get(a.id, 0)} for a in ativos]
+
+
+@router.get("/ativos/resumo")
+def ativos_resumo(_=Depends(equipe_interna), db: Session = Depends(get_db)):
+    """Todos os ativos com técnicos mobilizados e pendências abertas (aba Ativos)."""
+    return resumo_ativos(db)
+
+
+@router.get("/ativos/exportar")
+def ativos_exportar(engenharia: str | None = None, coordenador_id: int | None = None, situacao_obra: str | None = None,
+                    uf: str | None = None, em_uso: str = "true", q: str | None = None,
+                    _=Depends(equipe_interna), db: Session = Depends(get_db)):
+    """Planilha dos ativos (com os filtros da tela): aba Dashboard, aba Ativos e aba Equipe SST."""
+    from ..exportar_ativos import planilha_ativos  # import local: openpyxl só quando exporta
+    from fastapi.responses import StreamingResponse
+    from datetime import date as _date
+
+    filtros = {"engenharia": engenharia, "coordenador_id": coordenador_id, "situacao_obra": situacao_obra,
+               "uf": uf, "em_uso": {"true": True, "false": False}.get(em_uso.lower()), "q": q}  # "todos" = None
+    buffer = planilha_ativos(db, resumo_ativos(db), filtros)
+    nome = f"ativos_{_date.today():%Y_%m_%d}.xlsx"
+    return StreamingResponse(buffer, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                             headers={"Content-Disposition": f'attachment; filename="{nome}"'})
 
 
 CAMPOS_TEXTO_ATIVO = ("codigo", "numero_contrato", "construtora", "gestor_axia", "telefone_gestor_axia",

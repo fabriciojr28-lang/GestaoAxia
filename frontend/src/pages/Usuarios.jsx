@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, limparVazios, useDados } from "../components/ui";
 import { useApp } from "../contexto";
+import { ListaSimples } from "./Cadastros";
 
 const COR_PERFIL = { admin: "roxa", editor: "azul", coordenador: "verde", leitura: "neutra" };
 
@@ -57,7 +58,7 @@ function FormUsuario({ inicial, aoSalvar, aoFechar }) {
 }
 
 export default function Usuarios() {
-  const { opcoes, usuario, listas } = useApp();
+  const { opcoes, usuario, listas, recarregarListas } = useApp();
   const { dados, erro, carregando, recarregar } = useDados("/usuarios");
   const [editando, setEditando] = useState(null);
   const comLogin = new Set((dados || []).filter((u) => u.perfil === "coordenador").map((u) => u.coordenador_id));
@@ -116,6 +117,16 @@ export default function Usuarios() {
           </table>
         </div>
       )}
+      <h2 className="secao-titulo">Coordenadores técnicos</h2>
+      <p className="suave">Cadastro de cada coordenador: é a ele que os ativos, a equipe e as pendências ficam ligados, e o e-mail daqui recebe os avisos de pendências. O login de acesso é criado acima.</p>
+      <ListaSimples caminho="/coordenadores" titulo="coordenador" novo={{ nome: "", apelido: "", email: "", em_atividade: true }}
+        aoMudar={recarregarListas}
+        extras={[
+          { campo: "apelido", rotulo: "Nome curto", dica: "Como aparece nas planilhas antigas" },
+          { campo: "email", rotulo: "E-mail", dica: "Recebe os avisos de pendências. Mais de um: separe por vírgula" },
+          { campo: "em_atividade", rotulo: "Em atividade", tipo: "bool", exibir: (v) => (v ? <Etiqueta tipo="verde">sim</Etiqueta> : <Etiqueta>não</Etiqueta>) },
+        ]} />
+
       <Modal titulo={editando?.id ? `Editar ${editando.nome}` : "Novo usuário"} aberto={Boolean(editando)} aoFechar={() => setEditando(null)} largura={520}>
         {editando && <FormUsuario inicial={editando} aoFechar={() => setEditando(null)} aoSalvar={() => { setEditando(null); recarregar(); }} />}
       </Modal>

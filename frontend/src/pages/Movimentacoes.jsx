@@ -210,7 +210,7 @@ function Transferencias({ aoMudar, versao }) {
 }
 
 export default function Movimentacoes() {
-  const { opcoes, listas, pode } = useApp();
+  const { opcoes, listas, pode, naEngenharia } = useApp();
   const [versaoTransf, setVersaoTransf] = useState(0);
   const [mes, setMes] = useState(mesAtualISO());
   const [tipo, setTipo] = useState("");
@@ -219,7 +219,8 @@ export default function Movimentacoes() {
   const [editando, setEditando] = useState(null);
 
   const filtros = { mes, tipo, coordenador_id: coord, q: busca };
-  const { dados, erro, carregando, recarregar } = useDados("/movimentacoes", filtros);
+  const { dados: brutos, erro, carregando, recarregar } = useDados("/movimentacoes", filtros);
+  const dados = brutos && brutos.filter(naEngenharia);
   const colabs = useDados("/colaboradores");
   const [visao, setVisao] = useVisao("movimentacoes", "dashboard");
 
@@ -308,7 +309,7 @@ export default function Movimentacoes() {
       ) : !dados?.length ? (
         <Vazio>Nenhuma movimentação encontrada com esses filtros.</Vazio>
       ) : visao === "dashboard" ? (
-        <DashMovimentacoes lista={dados} opcoes={opcoes} />
+        <DashMovimentacoes lista={dados} base={brutos} opcoes={opcoes} />
       ) : (
         <div className="tabela-caixa">
           <table className="tabela">
