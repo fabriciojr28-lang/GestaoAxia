@@ -18,11 +18,12 @@ const COR_OBRA = { EM_ANDAMENTO: "verde", RETIRADA_PENDENCIA: "amarela", PARALIS
 
 /** restrito: edição pelo coordenador — nome, código e coordenador ficam com a equipe interna. */
 export function FormAtivo({ inicial, aoSalvar, aoFechar, restrito = false }) {
-  const { opcoes, listas } = useApp();
+  const { opcoes, listas, pode, usuario } = useApp();
   const [form, setForm] = useState(() => {
     const f = { ...ATIVO_VAZIO };
     Object.entries(inicial).forEach(([k, v]) => { if (k in f) f[k] = v ?? ""; });
-    return { ...f, id: inicial.id, coordenador_id: inicial.coordenador_id ? String(inicial.coordenador_id) : "" };
+    const coord = pode.lote ? usuario.coordenador_id : inicial.coordenador_id; // no lote, o ativo é sempre do lote
+    return { ...f, id: inicial.id, coordenador_id: coord ? String(coord) : "" };
   });
   const [erro, setErro] = useState("");
   const muda = (c) => (v) => setForm((f) => ({ ...f, [c]: v }));
@@ -52,7 +53,7 @@ export function FormAtivo({ inicial, aoSalvar, aoFechar, restrito = false }) {
       <Campo rotulo="UF"><Selecao valor={form.uf} aoMudar={muda("uf")} opcoes={opcoes.ufs} vazio="—" /></Campo>
       <Campo rotulo="Município / cidade de apoio"><input value={form.municipio} onChange={(e) => muda("municipio")(e.target.value)} /></Campo>
       <Campo rotulo="Coordenador técnico (engenheiro SST)" dica="Quem for transferido para esta obra passa para a equipe deste coordenador">
-        <Selecao valor={form.coordenador_id} aoMudar={muda("coordenador_id")} opcoes={listas.coordenadores} vazio="Sem coordenador" desabilitado={restrito} />
+        <Selecao valor={form.coordenador_id} aoMudar={muda("coordenador_id")} opcoes={listas.coordenadores} vazio="Sem coordenador" desabilitado={restrito || pode.lote} />
       </Campo>
       <Campo rotulo="Técnico(s) SST"><input value={form.tecnico_sst} onChange={(e) => muda("tecnico_sst")(e.target.value)} /></Campo>
       <h4 className="campo-largo">Obra</h4>
@@ -165,7 +166,7 @@ function Ativos() {
       <SeletorVisao visao={visao} aoMudar={setVisao} />
       <div className="filtros">
         <Campo rotulo="Buscar"><input type="search" value={f.q} placeholder="Ativo, contrato ou município…" onChange={(e) => muda("q")(e.target.value)} /></Campo>
-        <Campo rotulo="Coordenador"><Selecao valor={f.coordenador_id} aoMudar={muda("coordenador_id")} opcoes={listas.coordenadores} vazio="Todos" /></Campo>
+        {!pode.lote && <Campo rotulo="Coordenador"><Selecao valor={f.coordenador_id} aoMudar={muda("coordenador_id")} opcoes={listas.coordenadores} vazio="Todos" /></Campo>}
         <Campo rotulo="Situação da obra"><Selecao valor={f.situacao_obra} aoMudar={muda("situacao_obra")} opcoes={opcoes.situacoes_obra} vazio="Todas" /></Campo>
         <Campo rotulo="UF"><Selecao valor={f.uf} aoMudar={muda("uf")} opcoes={ufs} vazio="Todas" /></Campo>
         <Campo rotulo="Uso"><Selecao valor={f.uso} aoMudar={muda("uso")} opcoes={USO} vazio={null} /></Campo>
@@ -321,7 +322,7 @@ export default function Cadastros() {
           <p className="subtitulo">Obras e ativos com efetivo, técnicos SST mobilizados, situação e coordenador. Use o filtro de engenharia no topo para ver Geração, Transmissão ou Projetos Estratégicos.</p>
         </div>
       </header>
-      {pode.editar && (
+      {pode.importar && (
         <PainelImportacao tipo="ativos" caminho="/importacoes/ativos" titulo="Atualizar ativos pela planilha Gestão de Ativos"
           descricao="Aba Matriz. Inclui obras novas, atualiza situação, datas, gestores e equipe SST e mescla nomes duplicados. Célula vazia não apaga dado; nenhuma movimentação é perdida. Ativo sem tipo de engenharia é completado pelo nome (SE/LT = Transmissão, UHE/EOL = Geração) ou pelo coordenador."
           aoConcluir={recarregarListas} />

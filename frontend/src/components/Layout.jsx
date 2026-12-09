@@ -126,7 +126,7 @@ export default function Layout() {
   useTabelasResponsivas(conteudo);
   useEffect(() => setMenuAberto(false), [local.pathname]);
 
-  const secoes = pode.coordenador
+  const secoes = pode.equipe
     ? [{ titulo: "Minha área", itens: [
         { para: "/movimentacoes", rotulo: "Movimentações", icone: "movimentacoes" },
         { para: "/ativos", rotulo: "Meus ativos", icone: "cadastros" },
@@ -137,7 +137,7 @@ export default function Layout() {
         { para: "/ocorrencias", rotulo: "Ocorrências", icone: "ocorrencias" },
       ] }]
     : [
-        { titulo: "Visão geral", itens: [
+        { titulo: pode.lote ? "Gestão do lote" : "Visão geral", itens: [
           { para: "/", rotulo: "Painel", icone: "painel", fim: true },
           { para: "/ocorrencias", rotulo: "Ocorrências", icone: "ocorrencias" },
         ] },
@@ -145,7 +145,7 @@ export default function Layout() {
           { para: "/movimentacoes", rotulo: "Movimentações", icone: "movimentacoes" },
           { para: "/fechamento", rotulo: "Fechamento mensal", icone: "fechamento" },
           { para: "/plano-acao", rotulo: "Plano de Ação", icone: "plano" },
-          { para: "/acoes-incidente", rotulo: "Ações de incidentes", icone: "incidente" },
+          ...(pode.geral ? [{ para: "/acoes-incidente", rotulo: "Ações de incidentes", icone: "incidente" }] : []),
           { para: "/pro", rotulo: "Evidências PRO", icone: "pro" },
           { para: "/pendencias", rotulo: "Pendências", icone: "pendencias" },
         ] },
@@ -156,7 +156,8 @@ export default function Layout() {
         ] },
       ];
 
-  const perfil = usuario.coordenador ? usuario.coordenador.nome : opcoes?.perfis?.[usuario.perfil]?.split(" (")[0];
+  const perfil = pode.lote ? `Adm. do lote · ${usuario.coordenador?.nome || ""}`
+    : usuario.coordenador ? usuario.coordenador.nome : opcoes?.perfis?.[usuario.perfil]?.split(" (")[0];
 
   return (
     <div className={`app${menuAberto ? " menu-aberto" : ""}`}>

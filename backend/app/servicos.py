@@ -144,6 +144,10 @@ def gerar_fechamento(db: Session, mes: date, usuario: m.Usuario) -> dict:
             or_(m.Colaborador.situacao != "DESMOBILIZADO", m.Colaborador.id.in_(por_colab.keys()))
         )
     ).all()
+    if usuario.eh_coordenador:  # administrador de lote: gera só a equipe do lote
+        from .escopo import Escopo
+        esc = Escopo(db, usuario)
+        colaboradores = [c for c in colaboradores if esc.ok(c.ativo_atual_id, c.coordenador_id, c.id)]
     existentes = {
         f.colaborador_id: f
         for f in db.scalars(select(m.FechamentoMensal).where(m.FechamentoMensal.mes == mes))

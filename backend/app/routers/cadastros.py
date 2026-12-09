@@ -9,7 +9,7 @@ from ..schemas import (
     AtivoIn, AtivoOut, ColaboradorIn, ColaboradorOut, ContratadaIn, ContratadaOut,
     CoordenadorIn, CoordenadorOut, MovimentacaoOut,
 )
-from ..security import equipe_interna, pode_atualizar_cadastro, pode_editar, somente_admin, usuario_atual
+from ..security import editor_ou_lote, interno_ou_lote, pode_atualizar_cadastro, pode_editar, somente_admin, usuario_atual
 from ..servicos import aplicar_nome, na_equipe, na_equipe_sql, salvar
 from ..texto import chave_busca
 from .movimentacoes import serializar as serializar_mov
@@ -100,15 +100,15 @@ def resumo_ativos(db: Session, coordenador_id: int | None = None) -> list[dict]:
 
 
 @router.get("/ativos/resumo")
-def ativos_resumo(_=Depends(equipe_interna), db: Session = Depends(get_db)):
-    """Todos os ativos com técnicos mobilizados e pendências abertas (aba Ativos)."""
-    return resumo_ativos(db)
+def ativos_resumo(u=Depends(interno_ou_lote), db: Session = Depends(get_db)):
+    """Todos os ativos com técnicos mobilizados e pendências abertas (aba Ativos); no lote, só os do lote."""
+    return resumo_ativos(db, u.coordenador_id if u.eh_coordenador else None)
 
 
 @router.get("/ativos/exportar")
 def ativos_exportar(engenharia: str | None = None, coordenador_id: int | None = None, situacao_obra: str | None = None,
                     uf: str | None = None, em_uso: str = "true", q: str | None = None,
-                    _=Depends(equipe_interna), db: Session = Depends(get_db)):
+                    u=Depends(interno_ou_lote), db: Session = Depends(get_db)):
     """Planilha dos ativos (com os filtros da tela): aba Dashboard, aba Ativos e aba Equipe SST."""
     from ..exportar_ativos import planilha_ativos  # import local: openpyxl só quando exporta
     from fastapi.responses import StreamingResponse
@@ -116,7 +116,9 @@ def ativos_exportar(engenharia: str | None = None, coordenador_id: int | None = 
 
     filtros = {"engenharia": engenharia, "coordenador_id": coordenador_id, "situacao_obra": situacao_obra,
                "uf": uf, "em_uso": {"true": True, "false": False}.get(em_uso.lower()), "q": q}  # "todos" = None
-    buffer = planilha_ativos(db, resumo_ativos(db), filtros)
+    if u.eh_coordenador:
+        filtros["coordenador_id"] = u.coordenador_id
+    buffer = planilha_ativos(db, resumo_ativos(db, filtros["coordenador_id"] if u.eh_coordenador else None), filtros)
     nome = f"ativos_{_date.today():%Y_%m_%d}.xlsx"
     return StreamingResponse(buffer, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f'attachment; filename="{nome}"'})
@@ -146,7 +148,9 @@ def _preencher_ativo(obj: m.Ativo, dados: AtivoIn):
 
 
 @router.post("/ativos", response_model=AtivoOut, status_code=201)
-def criar_ativo(dados: AtivoIn, u=Depends(pode_editar), db: Session = Depends(get_db)):
+def criar_ativo(dados: AtivoIn, u=Depends(editor_ou_lote), db: Session = Depends(get_db)):
+    if u.eh_coordenador:  # administrador de lote: o ativo novo já nasce no lote
+        dados = dados.model_copy(update={"coordenador_id": u.coordenador_id})
     obj = m.Ativo()
     _preencher_ativo(obj, dados)
     return salvar(db, obj, u, novo=True)
@@ -159,8 +163,11 @@ def atualizar_ativo(obj_id: int, dados: AtivoIn, u: m.Usuario = Depends(pode_atu
     if u.eh_coordenador:
         if obj.coordenador_id != u.coordenador_id:
             raise HTTPException(404, "Ativo não encontrado.")
-        # nome e código ligam o ativo à Matriz; o dono só muda pela equipe interna
-        dados = dados.model_copy(update={"nome": obj.nome, "codigo": obj.codigo, "coordenador_id": obj.coordenador_id})
+        # nome e código ligam o ativo à Matriz; o dono só muda pela equipe interna (o lote pode corrigir nome/código)
+        fixos = {"coordenador_id": obj.coordenador_id}
+        if not u.eh_gestor_lote:
+            fixos |= {"nome": obj.nome, "codigo": obj.codigo}
+        dados = dados.model_copy(update=fixos)
     _preencher_ativo(obj, dados)
     return salvar(db, obj, u, novo=False)
 
@@ -199,12 +206,12 @@ def mesclar_ativo(db: Session, origem: m.Ativo, destino: m.Ativo):
 # ---------------------------------------------------------------- contratadas
 
 @router.get("/contratadas", response_model=list[ContratadaOut])
-def listar_contratadas(_=Depends(equipe_interna), db: Session = Depends(get_db)):
+def listar_contratadas(_=Depends(interno_ou_lote), db: Session = Depends(get_db)):
     return db.scalars(select(m.Contratada).order_by(m.Contratada.nome)).all()
 
 
 @router.post("/contratadas", response_model=ContratadaOut, status_code=201)
-def criar_contratada(dados: ContratadaIn, u=Depends(pode_editar), db: Session = Depends(get_db)):
+def criar_contratada(dados: ContratadaIn, u=Depends(editor_ou_lote), db: Session = Depends(get_db)):
     obj = m.Contratada()
     aplicar_nome(obj, dados.nome)
     return salvar(db, obj, u, novo=True)

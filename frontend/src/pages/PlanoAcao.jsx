@@ -207,7 +207,7 @@ export default function PlanoAcao() {
         </div>
       </header>
 
-      {pode.editar && (
+      {pode.importar && (
         <>
           <PainelImportacao tipo="plano_acao" caminho="/importacoes/plano-acao" titulo="Atualizar pela planilha do dia"
             descricao="Export “Plano de ação ABERTO DENTRO E FORA DO PRAZO” (aba Export). Atualiza os dados de cada plano pelo ID P.A, liga o projeto ao ativo e ao coordenador. Status atualizado no sistema só muda se a planilha trouxer um avanço novo; plano que sai do export passa a Concluído."
@@ -235,7 +235,7 @@ export default function PlanoAcao() {
       {carregando && !dados ? <Carregando /> : !todos.length ? (
         <Vazio>
           {pode.coordenador ? "Nenhum plano de ação nas obras da sua equipe."
-            : <>Nenhum plano de ação importado ainda.{pode.editar && " Envie o export do dia no campo acima."}</>}
+            : <>Nenhum plano de ação importado ainda.{pode.importar && " Envie o export do dia no campo acima."}</>}
         </Vazio>
       ) : (
         <>

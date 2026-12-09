@@ -23,6 +23,7 @@ PERFIS = {
     "admin": "Administrador",
     "editor": "Editor (alimenta tudo)",
     "coordenador": "Coordenador (só movimentações da sua equipe)",
+    "gestor_lote": "Administrador de lote (gestão completa das obras de um coordenador)",
     "leitura": "Somente leitura",
 }
 PERFIS_INTERNOS = {"admin", "editor", "leitura"}  # veem todas as áreas
@@ -158,7 +159,7 @@ class Usuario(Base):
     senha_hash: Mapped[str] = mapped_column(String(200))
     perfil: Mapped[str] = mapped_column(String(20), default="leitura")
     ativo: Mapped[bool] = mapped_column(Boolean, default=True)
-    # obrigatório quando perfil == "coordenador": define qual equipe ele enxerga
+    # obrigatório quando perfil é "coordenador" ou "gestor_lote": define qual equipe/lote ele enxerga
     coordenador_id: Mapped[int | None] = mapped_column(
         ForeignKey("coordenadores.id", ondelete="SET NULL", use_alter=True))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
@@ -168,7 +169,12 @@ class Usuario(Base):
 
     @property
     def eh_coordenador(self) -> bool:
-        return self.perfil == "coordenador"
+        """Login recortado nas obras de um coordenador (o próprio coordenador ou o administrador do lote)."""
+        return self.perfil in ("coordenador", "gestor_lote")
+
+    @property
+    def eh_gestor_lote(self) -> bool:
+        return self.perfil == "gestor_lote"
 
 
 # ---------------------------------------------------------------- cadastros

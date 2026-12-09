@@ -40,7 +40,9 @@ def trocar_senha(dados: TrocarSenhaIn, usuario: m.Usuario = Depends(usuario_atua
 # ---------------------------------------------------------------- gestão de usuários (admin)
 
 def _validar_coordenador(db: Session, dados: UsuarioIn, usuario_id: int | None = None):
-    if not dados.coordenador_id:
+    if dados.perfil == "gestor_lote" and not dados.coordenador_id:
+        raise HTTPException(422, "Escolha o coordenador cujas obras formam o lote deste administrador.")
+    if not dados.coordenador_id or dados.perfil != "coordenador":
         return
     if not db.get(m.Coordenador, dados.coordenador_id):
         raise HTTPException(422, "Coordenador técnico não encontrado.")

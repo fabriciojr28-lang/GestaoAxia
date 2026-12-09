@@ -147,10 +147,11 @@ def atualizar_pendencias(db: Session) -> dict:
 # ---------------------------------------------------------------- e-mail
 
 def destinatarios(db: Session, coord: m.Coordenador) -> list[str]:
-    """E-mail(s) do cadastro do coordenador + logins de perfil coordenador ligados a ele."""
+    """E-mail(s) do cadastro do coordenador + logins (coordenador e administrador do lote) ligados a ele."""
     emails = [e.strip().lower() for e in (coord.email or "").replace(";", ",").split(",") if e.strip()]
     emails += db.scalars(select(m.Usuario.email).where(
-        m.Usuario.coordenador_id == coord.id, m.Usuario.perfil == "coordenador", m.Usuario.ativo.is_(True)))
+        m.Usuario.coordenador_id == coord.id, m.Usuario.perfil.in_(("coordenador", "gestor_lote")),
+        m.Usuario.ativo.is_(True)))
     return list(dict.fromkeys(emails))
 
 

@@ -13,17 +13,26 @@ from sqlalchemy.orm import Session
 from .. import models as m
 from ..db import get_db
 from ..schemas import FechamentoIn, FechamentoOut
-from ..security import equipe_interna, pode_editar, somente_admin
+from ..security import editor_ou_lote, interno_ou_lote, somente_admin
+from ..escopo import Escopo
 from ..servicos import exigir_mes_aberto, gerar_fechamento, mes_esta_fechado, primeiro_dia, salvar
 
 router = APIRouter(prefix="/api/fechamento", tags=["fechamento"])
 
 
-def _linhas(db: Session, mes: date) -> list[m.FechamentoMensal]:
-    return db.scalars(
+def _linhas(db: Session, mes: date, u: m.Usuario) -> list[m.FechamentoMensal]:
+    esc = Escopo(db, u)  # administrador de lote: só as linhas do lote
+    return [x for x in db.scalars(
         select(m.FechamentoMensal).join(m.FechamentoMensal.colaborador)
         .where(m.FechamentoMensal.mes == primeiro_dia(mes)).order_by(m.Colaborador.nome)
-    ).all()
+    ).all() if esc.ok(x.ativo_id, x.coordenador_id, x.colaborador_id)]
+
+
+def _linha(db: Session, linha_id: int, u: m.Usuario) -> m.FechamentoMensal:
+    linha = db.get(m.FechamentoMensal, linha_id)
+    if not linha or not Escopo(db, u).ok(linha.ativo_id, linha.coordenador_id, linha.colaborador_id):
+        raise HTTPException(404, "Linha do fechamento não encontrada.")
+    return linha
 
 
 def _serializar(linha: m.FechamentoMensal) -> FechamentoOut:
@@ -34,8 +43,8 @@ def _serializar(linha: m.FechamentoMensal) -> FechamentoOut:
 
 
 @router.get("")
-def listar(mes: date, _=Depends(equipe_interna), db: Session = Depends(get_db)):
-    linhas = _linhas(db, mes)
+def listar(mes: date, u=Depends(interno_ou_lote), db: Session = Depends(get_db)):
+    linhas = _linhas(db, mes, u)
     return {
         "mes": primeiro_dia(mes).isoformat(),
         "fechado": mes_esta_fechado(db, mes),
@@ -44,16 +53,14 @@ def listar(mes: date, _=Depends(equipe_interna), db: Session = Depends(get_db)):
 
 
 @router.post("/gerar")
-def gerar(mes: date, u: m.Usuario = Depends(pode_editar), db: Session = Depends(get_db)):
+def gerar(mes: date, u: m.Usuario = Depends(editor_ou_lote), db: Session = Depends(get_db)):
     exigir_mes_aberto(db, mes, u)
     return gerar_fechamento(db, mes, u)
 
 
 @router.put("/{linha_id}", response_model=FechamentoOut)
-def atualizar(linha_id: int, dados: FechamentoIn, u: m.Usuario = Depends(pode_editar), db: Session = Depends(get_db)):
-    linha = db.get(m.FechamentoMensal, linha_id)
-    if not linha:
-        raise HTTPException(404, "Linha do fechamento não encontrada.")
+def atualizar(linha_id: int, dados: FechamentoIn, u: m.Usuario = Depends(editor_ou_lote), db: Session = Depends(get_db)):
+    linha = _linha(db, linha_id, u)
     exigir_mes_aberto(db, linha.mes, u)
     for campo, valor in dados.model_dump().items():
         setattr(linha, campo, valor)
@@ -62,10 +69,8 @@ def atualizar(linha_id: int, dados: FechamentoIn, u: m.Usuario = Depends(pode_ed
 
 
 @router.delete("/{linha_id}", status_code=204)
-def excluir(linha_id: int, u: m.Usuario = Depends(pode_editar), db: Session = Depends(get_db)):
-    linha = db.get(m.FechamentoMensal, linha_id)
-    if not linha:
-        raise HTTPException(404, "Linha do fechamento não encontrada.")
+def excluir(linha_id: int, u: m.Usuario = Depends(editor_ou_lote), db: Session = Depends(get_db)):
+    linha = _linha(db, linha_id, u)
     exigir_mes_aberto(db, linha.mes, u)
     db.delete(linha)
     db.commit()
@@ -87,9 +92,9 @@ def reabrir_mes(mes: date, _=Depends(somente_admin), db: Session = Depends(get_d
 
 
 @router.get("/exportar")
-def exportar(mes: date, _=Depends(equipe_interna), db: Session = Depends(get_db)):
+def exportar(mes: date, u=Depends(interno_ou_lote), db: Session = Depends(get_db)):
     """Planilha no mesmo formato da aba FECHAMENTO MENSAL + resumo de veículos e hospedagem."""
-    linhas = _linhas(db, mes)
+    linhas = _linhas(db, mes, u)
     wb = Workbook()
     ws = wb.active
     ws.title = "FECHAMENTO MENSAL"

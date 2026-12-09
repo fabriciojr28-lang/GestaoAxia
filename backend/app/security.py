@@ -53,6 +53,28 @@ def equipe_interna(usuario: Usuario = Depends(usuario_atual)) -> Usuario:
     return usuario
 
 
+def _exigir_lote(usuario: Usuario):
+    if usuario.perfil == "gestor_lote" and not usuario.coordenador_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            "Seu login de administrador de lote não está ligado a um coordenador. Fale com o administrador.")
+
+
+def interno_ou_lote(usuario: Usuario = Depends(usuario_atual)) -> Usuario:
+    """Equipe interna (tudo) ou administrador de lote (a rota recorta nas obras do lote)."""
+    if usuario.perfil not in ("admin", "editor", "leitura", "gestor_lote"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Seu perfil tem acesso apenas às movimentações da sua equipe.")
+    _exigir_lote(usuario)
+    return usuario
+
+
+def editor_ou_lote(usuario: Usuario = Depends(usuario_atual)) -> Usuario:
+    """Admin e editor (tudo) ou administrador de lote (só o lote — conferido na rota)."""
+    if usuario.perfil not in ("admin", "editor", "gestor_lote"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Seu perfil não pode alterar esta área.")
+    _exigir_lote(usuario)
+    return usuario
+
+
 def pode_editar(usuario: Usuario = Depends(usuario_atual)) -> Usuario:
     """Admin e editor alimentam todas as áreas."""
     if usuario.perfil not in ("admin", "editor"):
@@ -67,8 +89,9 @@ def pode_atualizar_cadastro(usuario: Usuario = Depends(usuario_atual)) -> Usuari
 
 def pode_lancar_movimentacao(usuario: Usuario = Depends(usuario_atual)) -> Usuario:
     """Admin, editor e coordenador (este só para a própria equipe — conferido na rota)."""
-    if usuario.perfil not in ("admin", "editor", "coordenador"):
+    if usuario.perfil not in ("admin", "editor", "coordenador", "gestor_lote"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Seu perfil é somente leitura.")
+    _exigir_lote(usuario)
     if usuario.perfil == "coordenador" and not usuario.coordenador_id:
         raise HTTPException(status.HTTP_403_FORBIDDEN,
                             "Seu login de coordenador não está vinculado a um coordenador técnico. Fale com o administrador.")

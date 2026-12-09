@@ -71,11 +71,15 @@ export function ProvedorApp({ children }) {
 
   const perfil = usuario?.perfil;
   const permissoes = {
-    interno: ["admin", "editor", "leitura"].includes(perfil),
-    editar: ["admin", "editor"].includes(perfil),
-    lancar: ["admin", "editor", "coordenador"].includes(perfil),
+    interno: ["admin", "editor", "leitura", "gestor_lote"].includes(perfil), // telas de gestão
+    geral: ["admin", "editor", "leitura"].includes(perfil), // a empresa toda (não recortada num lote)
+    editar: ["admin", "editor", "gestor_lote"].includes(perfil),
+    importar: ["admin", "editor"].includes(perfil), // planilhas gerais alimentam todos os lotes
+    lancar: ["admin", "editor", "coordenador", "gestor_lote"].includes(perfil),
     admin: perfil === "admin",
-    coordenador: perfil === "coordenador",
+    coordenador: ["coordenador", "gestor_lote"].includes(perfil), // dados recortados nas obras de um coordenador
+    equipe: perfil === "coordenador", // só a "Minha área"
+    lote: perfil === "gestor_lote",
   };
 
   return (

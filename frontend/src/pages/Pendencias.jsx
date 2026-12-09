@@ -116,7 +116,7 @@ function SituacaoEmail({ situacao, aoVerificar, verificando }) {
           </p>
         </div>
         <div className="linha">
-          {pode.editar && <button className="botao" disabled={verificando} onClick={aoVerificar}>{verificando ? "Verificando…" : "Verificar e enviar agora"}</button>}
+          {pode.importar && <button className="botao" disabled={verificando} onClick={aoVerificar}>{verificando ? "Verificando…" : "Verificar e enviar agora"}</button>}
           {pode.admin && <button className="botao" onClick={() => setTestando(true)}>Testar e-mail</button>}
         </div>
       </div>
@@ -168,11 +168,11 @@ export default function Pendencias() {
   const [resolvendo, setResolvendo] = useState(null);
   const [verificando, setVerificando] = useState(false);
   const lista = useDados("/pendencias", { status, coordenador_id: coordenador, categoria });
-  const situacao = useDados(pode.interno ? "/pendencias/situacao" : null);
+  const situacao = useDados(pode.geral ? "/pendencias/situacao" : null);
   const podeResolver = pode.editar || pode.coordenador;
   const [visao, setVisao] = useVisao("pendencias", "dashboard");
 
-  const atualizar = () => { setEditando(null); setResolvendo(null); lista.recarregar(); if (pode.interno) situacao.recarregar(); };
+  const atualizar = () => { setEditando(null); setResolvendo(null); lista.recarregar(); if (pode.geral) situacao.recarregar(); };
   const termo = busca.trim().toUpperCase();
   const todosItens = (lista.dados || []).filter((p) => !termo || `${p.titulo} ${p.descricao} ${p.ativo?.nome || ""}`.toUpperCase().includes(termo));
   const itens = todosItens.filter(naEngenharia);
@@ -232,7 +232,7 @@ export default function Pendencias() {
         )}
       </header>
 
-      {pode.interno && <SituacaoEmail situacao={situacao.dados} aoVerificar={verificar} verificando={verificando} />}
+      {pode.geral && <SituacaoEmail situacao={situacao.dados} aoVerificar={verificar} verificando={verificando} />}
 
       <SeletorVisao visao={visao} aoMudar={setVisao} />
       <div className="filtros">

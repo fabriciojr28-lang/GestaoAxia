@@ -135,6 +135,20 @@ preencher **ativo atual** e **coordenador** de quem está em branco (o coordenad
 O que já está preenchido e diverge da Matriz não é trocado: aparece no relatório para conferir. Técnico listado em
 mais de uma obra recebe só o coordenador (se for o mesmo); obras fora de uso ou com TST desmobilizado não contam.
 
+## Administrador de lote (gestão separada)
+
+Perfil **Administrador de lote** (`gestor_lote`): uma gestão completa recortada nas obras de um coordenador —
+ex.: **Lote 03 = todos os ativos de AMERICO DOS SANTOS**. Crie em *Usuários e acessos › + Novo usuário*,
+perfil "Administrador de lote", e escolha o coordenador do lote.
+
+- Vê Painel, Ativos, Colaboradores, Movimentações, Fechamento, Plano de Ação, Evidências PRO, Pendências e
+  Ocorrências — **só do lote** (os números, dashboards e exportações Excel também).
+- Alimenta tudo do lote: cria/edita ativos (sempre no lote), colaboradores, movimentações, registros e
+  documentos do PRO (e aprova), pendências e o fechamento mensal (gera e edita só as linhas do lote).
+- Recebe os e-mails de pendência do coordenador do lote.
+- Não vê os outros lotes, Ações de incidentes, Usuários nem as importações de planilhas gerais (elas
+  alimentam todos os lotes e ficam com a equipe interna). Fechar/reabrir o mês continua com o administrador.
+
 ## Documentos do PRO (arquivamento e aprovação)
 
 Na aba **Evidências PRO › Documentos**, quem lança (equipe interna ou coordenador, este só nas próprias obras) usa

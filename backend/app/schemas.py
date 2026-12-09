@@ -65,7 +65,9 @@ class UsuarioIn(BaseModel):
     def _coord(self):
         if self.perfil == "coordenador" and not self.coordenador_id:
             raise ValueError("Escolha qual coordenador técnico este login representa")
-        if self.perfil != "coordenador":
+        if self.perfil == "gestor_lote" and not self.coordenador_id:
+            raise ValueError("Escolha o coordenador cujas obras formam o lote deste administrador")
+        if self.perfil not in ("coordenador", "gestor_lote"):
             self.coordenador_id = None
         return self
 

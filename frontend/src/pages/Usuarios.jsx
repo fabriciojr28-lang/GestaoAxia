@@ -41,6 +41,11 @@ function FormUsuario({ inicial, aoSalvar, aoFechar }) {
           <Selecao valor={form.coordenador_id} aoMudar={aoEscolherCoordenador} opcoes={listas.coordenadores} obrigatorio />
         </Campo>
       )}
+      {form.perfil === "gestor_lote" && (
+        <Campo rotulo="Lote: obras do coordenador" dica="Administra tudo das obras deste coordenador (ex.: Lote 03 = AMERICO DOS SANTOS): painel, ativos, colaboradores, movimentações, PRO, pendências e fechamento. Não vê os outros lotes nem as importações gerais.">
+          <Selecao valor={form.coordenador_id} aoMudar={muda("coordenador_id")} opcoes={listas.coordenadores} obrigatorio />
+        </Campo>
+      )}
       <Campo rotulo="Nome"><input value={form.nome} required minLength={2} onChange={(e) => muda("nome")(e.target.value)} /></Campo>
       <Campo rotulo="E-mail (login)"><input type="email" value={form.email} required onChange={(e) => muda("email")(e.target.value)} /></Campo>
       <Campo rotulo={form.id ? "Nova senha" : "Senha inicial"} dica={form.id ? "Deixe em branco para manter a atual" : "Mínimo de 8 caracteres — a pessoa pode trocar depois"}>

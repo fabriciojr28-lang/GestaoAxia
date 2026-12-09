@@ -124,7 +124,7 @@ export default function Pro() {
         {pode.editar && <button className="botao botao-primario" onClick={() => setEditando({ ...NOVO })}>+ Novo registro</button>}
       </header>
 
-      {pode.editar && (
+      {pode.importar && (
         <PainelImportacao tipo="pro" caminho="/importacoes/pro" titulo="Atualizar PRO pela planilha Controle Evidências PRO"
           descricao="Aba Controle PRO. Atualiza documentos e textos, inclui registros novos e remove os que saíram da planilha (exceto os criados ou editados no sistema). As pendências são recalculadas."
           aoConcluir={recarregar} />

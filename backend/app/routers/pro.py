@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from .. import models as m
 from ..db import get_db
 from ..schemas import RegistroPROIn, RegistroPROOut
-from ..security import equipe_interna, pode_editar, usuario_atual
+from ..security import editor_ou_lote, interno_ou_lote, usuario_atual
 from ..servicos import salvar
 
 router = APIRouter(prefix="/api/pro", tags=["PRO"])
@@ -40,49 +40,62 @@ def listar(
     return registros
 
 
-def _validar(db: Session, dados: RegistroPROIn):
+def _no_lote(u: m.Usuario, reg: m.RegistroPRO | None) -> bool:
+    if reg is None:
+        return False
+    return not u.eh_coordenador or reg.coordenador_id == u.coordenador_id or (reg.ativo and reg.ativo.coordenador_id == u.coordenador_id)
+
+
+def _buscar(db: Session, reg_id: int, u: m.Usuario) -> m.RegistroPRO:
+    reg = db.get(m.RegistroPRO, reg_id)
+    if not _no_lote(u, reg):
+        raise HTTPException(404, "Registro não encontrado.")
+    return reg
+
+
+def _validar(db: Session, dados: RegistroPROIn, u: m.Usuario):
     if not db.get(m.Contratada, dados.contratada_id):
         raise HTTPException(422, "Contratada não encontrada.")
-    if not db.get(m.Ativo, dados.ativo_id):
+    ativo = db.get(m.Ativo, dados.ativo_id)
+    if not ativo:
         raise HTTPException(422, "Ativo não encontrado.")
+    if u.eh_coordenador and ativo.coordenador_id != u.coordenador_id:
+        raise HTTPException(403, "Este ativo não é do seu lote.")
     if dados.coordenador_id and not db.get(m.Coordenador, dados.coordenador_id):
         raise HTTPException(422, "Coordenador não encontrado.")
 
 
 @router.get("/{reg_id}", response_model=RegistroPROOut)
-def obter(reg_id: int, _=Depends(equipe_interna), db: Session = Depends(get_db)):
-    reg = db.get(m.RegistroPRO, reg_id)
-    if not reg:
-        raise HTTPException(404, "Registro não encontrado.")
-    return reg
+def obter(reg_id: int, u=Depends(interno_ou_lote), db: Session = Depends(get_db)):
+    return _buscar(db, reg_id, u)
 
 
 @router.post("", response_model=RegistroPROOut, status_code=201)
-def criar(dados: RegistroPROIn, u=Depends(pode_editar), db: Session = Depends(get_db)):
-    _validar(db, dados)
+def criar(dados: RegistroPROIn, u=Depends(editor_ou_lote), db: Session = Depends(get_db)):
+    _validar(db, dados, u)
     reg = m.RegistroPRO(**dados.model_dump())
+    if u.eh_coordenador:
+        reg.coordenador_id = u.coordenador_id
     if not reg.coordenador_id:
         reg.coordenador_id = db.get(m.Ativo, dados.ativo_id).coordenador_id
     return salvar(db, reg, u, novo=True)
 
 
 @router.put("/{reg_id}", response_model=RegistroPROOut)
-def atualizar(reg_id: int, dados: RegistroPROIn, u=Depends(pode_editar), db: Session = Depends(get_db)):
-    reg = db.get(m.RegistroPRO, reg_id)
-    if not reg:
-        raise HTTPException(404, "Registro não encontrado.")
-    _validar(db, dados)
+def atualizar(reg_id: int, dados: RegistroPROIn, u=Depends(editor_ou_lote), db: Session = Depends(get_db)):
+    reg = _buscar(db, reg_id, u)
+    _validar(db, dados, u)
     for campo, valor in dados.model_dump().items():
         setattr(reg, campo, valor)
+    if u.eh_coordenador:
+        reg.coordenador_id = u.coordenador_id
     salvar(db, reg, u, novo=False)
     db.refresh(reg)
     return reg
 
 
 @router.delete("/{reg_id}", status_code=204)
-def excluir(reg_id: int, _=Depends(pode_editar), db: Session = Depends(get_db)):
-    reg = db.get(m.RegistroPRO, reg_id)
-    if not reg:
-        raise HTTPException(404, "Registro não encontrado.")
+def excluir(reg_id: int, u=Depends(editor_ou_lote), db: Session = Depends(get_db)):
+    reg = _buscar(db, reg_id, u)
     db.delete(reg)
     db.commit()

@@ -157,7 +157,7 @@ export default function Ocorrencias() {
             {base.dados?.arquivo && <> Base: <strong>{base.dados.arquivo}</strong>, importada em {new Date(base.dados.importado_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.</>}
           </p>
         </div>
-        {pode.editar && <Importar caminho="/ocorrencias/importar" aoConcluir={() => { lista.recarregar(); base.recarregar(); }} />}
+        {pode.importar && <Importar caminho="/ocorrencias/importar" aoConcluir={() => { lista.recarregar(); base.recarregar(); }} />}
       </header>
 
       <div className="filtros">
@@ -182,7 +182,7 @@ export default function Ocorrencias() {
         <Vazio>
           {pode.coordenador
             ? "Nenhuma ocorrência registrada nas obras da sua equipe."
-            : <>Nenhuma ocorrência importada ainda.{pode.editar && " Use “Importar planilha” com o export 13.Ocorrências."}</>}
+            : <>Nenhuma ocorrência importada ainda.{pode.importar && " Use “Importar planilha” com o export 13.Ocorrências."}</>}
         </Vazio>
       ) : (
         <>

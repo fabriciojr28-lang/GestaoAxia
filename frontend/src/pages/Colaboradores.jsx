@@ -188,7 +188,7 @@ export default function Colaboradores() {
         </div>
         {podeAlterar && (
           <div className="acoes">
-            {pode.editar && (
+            {pode.importar && (
               <button className="botao" disabled={vinculando} onClick={vincularPelaMatriz}
                 title="Preenche ativo e coordenador de quem está em branco, pela coluna TÉCNICO SST da Matriz de ativos">
                 {vinculando ? "Vinculando…" : "Vincular pela Matriz de ativos"}
@@ -204,7 +204,7 @@ export default function Colaboradores() {
         <pre className="relatorio">{relatorioVinculo?.join("\n")}</pre>
       </Modal>
 
-      {pode.editar && (
+      {pode.importar && (
         <div className="grade-2 importacoes">
           <PainelImportacao tipo="efetivo" caminho="/importacoes/efetivo" titulo="Atualizar cadastros pelo EFETIVO"
             descricao="Planilha EFETIVO SST BV: nome, CPF, matrícula, função, e-mails, telefones, cidade, admissão/demissão, situação e férias programadas. Cadastra quem é novo; célula vazia não apaga dado. Equipe e obra só são preenchidas se estiverem vazias; quem ficar sem elas é completado pela Matriz de ativos."

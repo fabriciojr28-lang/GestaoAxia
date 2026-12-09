@@ -8,7 +8,7 @@ from .. import pendencias as servico
 from ..config import get_config
 from ..db import get_db
 from ..schemas import EnvioEmailOut, PendenciaIn, PendenciaOut, ResolverPendenciaIn, TesteEmailIn
-from ..security import equipe_interna, pode_editar, somente_admin, usuario_atual
+from ..security import editor_ou_lote, equipe_interna, pode_editar, somente_admin, usuario_atual
 
 router = APIRouter(prefix="/api/pendencias", tags=["pendencias"])
 
@@ -65,16 +65,21 @@ def situacao(_=Depends(equipe_interna), db: Session = Depends(get_db)):
 
 
 @router.post("", response_model=PendenciaOut, status_code=201)
-def criar(dados: PendenciaIn, tarefas: BackgroundTasks, u=Depends(pode_editar), db: Session = Depends(get_db)):
+def criar(dados: PendenciaIn, tarefas: BackgroundTasks, u=Depends(editor_ou_lote), db: Session = Depends(get_db)):
     p = m.Pendencia(origem="MANUAL", categoria="MANUAL", status="ABERTA", criado_por_id=u.id, atualizado_por_id=u.id)
-    _preencher(db, p, dados)
+    _preencher(db, p, dados, u)
     db.add(p)
     db.commit()
     tarefas.add_task(_ciclo_em_segundo_plano)  # o coordenador é avisado na hora
     return p
 
 
-def _preencher(db: Session, p: m.Pendencia, dados: PendenciaIn):
+def _preencher(db: Session, p: m.Pendencia, dados: PendenciaIn, u: m.Usuario):
+    if u.eh_coordenador:  # administrador de lote: a pendência fica no lote
+        ativo = db.get(m.Ativo, dados.ativo_id) if dados.ativo_id else None
+        if ativo and ativo.coordenador_id != u.coordenador_id:
+            raise HTTPException(403, "Este ativo não é do seu lote.")
+        dados = dados.model_copy(update={"coordenador_id": u.coordenador_id})
     if dados.coordenador_id and not db.get(m.Coordenador, dados.coordenador_id):
         raise HTTPException(422, "Coordenador não encontrado.")
     if dados.ativo_id and not db.get(m.Ativo, dados.ativo_id):
@@ -86,12 +91,12 @@ def _preencher(db: Session, p: m.Pendencia, dados: PendenciaIn):
 
 
 @router.put("/{pid}", response_model=PendenciaOut)
-def editar(pid: int, dados: PendenciaIn, tarefas: BackgroundTasks, u=Depends(pode_editar),
+def editar(pid: int, dados: PendenciaIn, tarefas: BackgroundTasks, u=Depends(editor_ou_lote),
            db: Session = Depends(get_db)):
     p = _buscar(db, pid, u)
     if p.origem != "MANUAL":
         raise HTTPException(400, "Pendências automáticas mudam sozinhas: corrija o dado de origem.")
-    _preencher(db, p, dados)
+    _preencher(db, p, dados, u)
     p.atualizado_por_id = u.id
     db.commit()
     tarefas.add_task(_ciclo_em_segundo_plano)
@@ -119,7 +124,7 @@ def resolver(pid: int, dados: ResolverPendenciaIn, u=Depends(usuario_atual), db:
 
 
 @router.post("/{pid}/reabrir", response_model=PendenciaOut)
-def reabrir(pid: int, u=Depends(pode_editar), db: Session = Depends(get_db)):
+def reabrir(pid: int, u=Depends(editor_ou_lote), db: Session = Depends(get_db)):
     p = _buscar(db, pid, u)
     if p.status == "ABERTA":
         raise HTTPException(400, "A pendência já está em aberto.")
