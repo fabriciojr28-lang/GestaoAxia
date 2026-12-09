@@ -557,3 +557,4 @@ button.viz-linha:hover, button.viz-linha:focus-visible { background: var(--super
 @media (max-width: 760px) {
   .plano-detalhe, .plano-editar, .vinculos li { grid-template-columns: 1fr; }
 }
+.linha-selecionada td { background: #eef4ff; }

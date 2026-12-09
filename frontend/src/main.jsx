@@ -13,6 +13,7 @@ import Movimentacoes from "./pages/Movimentacoes";
 import Ocorrencias from "./pages/Ocorrencias";
 import Painel from "./pages/Painel";
 import PlanoAcao from "./pages/PlanoAcao";
+import AcoesIncidente from "./pages/AcoesIncidente";
 import Pendencias from "./pages/Pendencias";
 import Pro from "./pages/Pro";
 import Usuarios from "./pages/Usuarios";
@@ -35,6 +36,7 @@ function Rotas() {
         <Route path="pro" element={interno(<Pro />)} />
         <Route path="ocorrencias" element={<Ocorrencias />} />
         <Route path="plano-acao" element={<PlanoAcao />} />
+        <Route path="acoes-incidente" element={interno(<AcoesIncidente />)} />
         <Route path="cadastros" element={interno(<Cadastros />)} />
         <Route path="usuarios" element={pode.admin ? <Usuarios /> : <Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to={pode.interno ? "/" : "/movimentacoes"} replace />} />

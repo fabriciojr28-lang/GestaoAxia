@@ -142,6 +142,20 @@ um seletor **Dashboard | Lista** no topo. O dashboard usa os mesmos dados e filt
 parte dele) e a escolha fica guardada por aba no navegador. Gráficos e indicadores ficam em
 `frontend/src/components/Graficos.jsx` e `Dashboards.jsx`.
 
+## Ações de incidentes
+
+Aba **Ações de incidentes** (só equipe interna), com Dashboard e Lista: total, concluídas (no prazo / fora do prazo),
+em andamento e em atraso, com quantitativos **por responsável** e **por mês** (pelo prazo previsto, pela conclusão ou
+pela data do incidente), tipo de incidente e potencial alto.
+
+- Atualização: export **Detalhamento de Ações** (aba Export) no campo *Atualizar pela planilha do dia*
+  (ou `python -m app.importar_acoes_incidente --pasta .. [--gravar]`). Chave: **ID Ação**.
+- A situação das ações abertas é recalculada todo dia: prazo previsto vencido = **em atraso**.
+- Data, potencial e tipo do incidente saem do título do plano (`20261109 - Potencial Alto - Região - Tipo - descrição`).
+- Ação que sai do export continua no sistema; planilha com menos da metade das ações conhecidas é recusada.
+- Data impossível por erro de digitação (ex.: `2206`, `20206506`) é corrigida trocando dois dígitos vizinhos, só
+  quando há uma única data válida entre 2020 e 2030; cada correção aparece no relatório da importação.
+
 ## Plano de Ação
 
 Aba **Plano de Ação**: painel com filtros (status, criticidade, prazo, coordenador, ativo, contratada, origem),

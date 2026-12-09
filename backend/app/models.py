@@ -591,3 +591,43 @@ class VinculoProjeto(Base):
     chave: Mapped[str] = mapped_column(String(200), unique=True)
     projeto: Mapped[str] = mapped_column(String(200), default="")
     ativo_id: Mapped[int | None] = mapped_column(ForeignKey("ativos.id", ondelete="CASCADE"))
+
+
+STATUS_ACAO_INCIDENTE = {
+    "CONCLUIDO_PRAZO": "Concluído no prazo",
+    "CONCLUIDO_FORA": "Concluído fora do prazo",
+    "EM_ANDAMENTO": "Em andamento",
+    "EM_ATRASO": "Em atraso",
+}
+
+
+class AcaoIncidente(Base):
+    """Ação de tratamento de incidente (export "Detalhamento de Ações"), identificada pelo ID Ação.
+    A planilha traz o histórico completo; a situação (em andamento / em atraso) é recalculada pela data de hoje."""
+
+    __tablename__ = "acoes_incidente"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    id_acao: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    id_plano: Mapped[int | None] = mapped_column(Integer, index=True)
+    titulo: Mapped[str] = mapped_column(Text, default="")
+    descricao: Mapped[str] = mapped_column(Text, default="")
+    plano: Mapped[str] = mapped_column(Text, default="")  # título do plano = identificação do incidente
+    incidente: Mapped[str] = mapped_column(Text, default="")
+    tipo_incidente: Mapped[str] = mapped_column(String(80), default="")
+    potencial_alto: Mapped[bool] = mapped_column(Boolean, default=False)
+    data_incidente: Mapped[date | None] = mapped_column(Date)
+    causa_raiz: Mapped[str] = mapped_column(Text, default="")
+    responsavel: Mapped[str] = mapped_column(String(200), default="", index=True)
+    matricula: Mapped[str] = mapped_column(String(40), default="")
+    data_prevista: Mapped[date | None] = mapped_column(Date)
+    data_conclusao: Mapped[date | None] = mapped_column(Date)
+    comentario: Mapped[str] = mapped_column(Text, default="")
+    status_planilha: Mapped[str] = mapped_column(String(80), default="")
+    vp: Mapped[str] = mapped_column(String(120), default="")
+    uo: Mapped[str] = mapped_column(String(120), default="")
+    empresa: Mapped[str] = mapped_column(String(120), default="")
+    local: Mapped[str] = mapped_column(String(120), default="")
+    na_ultima_planilha: Mapped[bool] = mapped_column(Boolean, default=True)
+    importado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    atualizado_planilha_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

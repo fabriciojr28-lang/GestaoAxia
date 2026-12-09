@@ -123,6 +123,7 @@ export default function Layout() {
           { para: "/movimentacoes", rotulo: "Movimentações", icone: "movimentacoes" },
           { para: "/fechamento", rotulo: "Fechamento mensal", icone: "fechamento" },
           { para: "/plano-acao", rotulo: "Plano de Ação", icone: "plano" },
+          { para: "/acoes-incidente", rotulo: "Ações de incidentes", icone: "incidente" },
           { para: "/pro", rotulo: "Evidências PRO", icone: "pro" },
           { para: "/pendencias", rotulo: "Pendências", icone: "pendencias" },
         ] },
