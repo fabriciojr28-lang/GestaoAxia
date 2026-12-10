@@ -141,3 +141,65 @@ def planilha_movimentacoes(movs: list[m.Movimentacao], autores: dict[int, str], 
     wb.save(saida)
     saida.seek(0)
     return saida
+
+
+def planilha_historico(dados: list[dict], de: date | None, ate: date | None) -> BytesIO:
+    """Histórico de permanência: em qual ativo cada colaborador ficou e por qual período."""
+    periodo = (f"{de:%d/%m/%Y}" if de else "início") + " a " + (f"{ate:%d/%m/%Y}" if ate else "hoje")
+    linhas = [(h, p) for h in dados for p in h["periodos"]]
+    gerado = (f"Gerado em {date.today():%d/%m/%Y} · período: {periodo} · {len(dados)} colaborador(es), "
+              f"{len(linhas)} período(s) · fonte: aba MOVIMENTAÇÃO (Faturamento) + lançamentos do sistema")
+    wb = Workbook()
+
+    ws = wb.active
+    ws.title = "Períodos por ativo"
+    filtrado = de is not None or ate is not None
+    cab = ["Colaborador", "Função", "Ativo / obra", "Tipo de engenharia", "UF", "Município", "Situação no período",
+           "De", "Até", "Dias (total do período)", "Dias dentro do filtro" if filtrado else "Dias (até hoje)",
+           "Veio de (ativo)", "Coordenador", "Observações"]
+    _titulo(ws, "Histórico de permanência — ativo e período de cada colaborador", gerado, len(cab))
+    _cabecalho(ws, 4, cab)
+    for i, (h, p) in enumerate(linhas, start=5):
+        ate_txt = p["fim"] if p["fim"] else "em andamento"
+        ws.append([h["colaborador"], h["funcao"], p["ativo"], m.TIPOS_ENGENHARIA.get(p["tipo_engenharia"], ""),
+                   p["uf"], p["municipio"], p["situacao"], p["inicio"], ate_txt, p["dias"], p["dias_no_periodo"],
+                   p["origem"], p["coordenador"], p["observacoes"]])
+        for col in (8, 9):
+            ws.cell(i, col).number_format = "DD/MM/YYYY"
+        if p["fim_deduzido"]:
+            ws.cell(i, 9).font = Font(italic=True, color="667085")
+        if p["em_andamento"]:
+            ws.cell(i, 9).font = Font(bold=True, color="11734B")
+    if linhas:
+        t = Table(displayName="Periodos", ref=f"A4:{get_column_letter(len(cab))}{len(linhas) + 4}")
+        t.tableStyleInfo = TableStyleInfo(name="TableStyleMedium2", showRowStripes=True)
+        ws.add_table(t)
+    _larguras(ws, [38, 24, 32, 22, 6, 18, 22, 12, 14, 10, 12, 30, 32, 40])
+    ws.freeze_panes = "B5"
+    ws.cell(len(linhas) + 6, 1, "\"Até\" em itálico = sem data fim na planilha: considerado até o dia anterior ao "
+                                "próximo registro da pessoa. \"em andamento\" = conta até hoje.").font = Font(italic=True, color="667085")
+
+    rs = wb.create_sheet("Dias por ativo")
+    cab_r = ["Colaborador", "Ativo / obra", "Primeiro dia", "Último dia",
+             "Dias na obra" + (" (no filtro)" if filtrado else ""), "Dias de folga/férias/afast." + (" (no filtro)" if filtrado else "")]
+    _titulo(rs, "Dias de cada colaborador em cada ativo", gerado, len(cab_r))
+    _cabecalho(rs, 4, cab_r)
+    n = 0
+    for h in dados:
+        for t in h["dias_por_ativo"]:
+            n += 1
+            rs.append([h["colaborador"], t["ativo"], t["primeiro"], t["ultimo"] or "em andamento",
+                       t["dias_obra"], t["dias_fora"]])
+            for col in (3, 4):
+                rs.cell(n + 4, col).number_format = "DD/MM/YYYY"
+    if n:
+        t = Table(displayName="DiasPorAtivo", ref=f"A4:F{n + 4}")
+        t.tableStyleInfo = TableStyleInfo(name="TableStyleMedium9", showRowStripes=True)
+        rs.add_table(t)
+    _larguras(rs, [38, 34, 13, 14, 12, 16])
+    rs.freeze_panes = "B5"
+
+    saida = BytesIO()
+    wb.save(saida)
+    saida.seek(0)
+    return saida

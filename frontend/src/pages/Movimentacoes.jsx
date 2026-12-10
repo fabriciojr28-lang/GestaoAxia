@@ -7,6 +7,7 @@ import {
 import { useApp } from "../contexto";
 import { SeletorVisao, useVisao } from "../components/Graficos";
 import { DashMovimentacoes } from "../components/Dashboards";
+import HistoricoAtivos from "./HistoricoAtivos";
 import { dataBR, hojeISO, mesAtualISO, mesBR } from "../util";
 
 const COR_TIPO = {
@@ -313,7 +314,8 @@ export default function Movimentacoes() {
           aoConcluir={() => { recarregar(); colabs.recarregar(); }} />
       )}
 
-      <SeletorVisao visao={visao} aoMudar={setVisao} />
+      <SeletorVisao visao={visao} aoMudar={setVisao} opcoes={[["dashboard", "▦ Dashboard"], ["lista", "☰ Lista"], ["historico", "🕒 Por colaborador (ativo e período)"]]} />
+      {visao === "historico" ? <HistoricoAtivos /> : (<>
       <div className="filtros">
         <Campo rotulo="Mês">
           <div className="linha">
@@ -397,6 +399,7 @@ export default function Movimentacoes() {
           </table>
         </div>
       )}
+      </>)}
 
       <Modal titulo={editando?.id ? "Editar movimentação" : "Nova movimentação"} aberto={Boolean(editando)}
         aoFechar={() => setEditando(null)} largura={720}>

@@ -72,3 +72,32 @@ def test_origem_pela_linha_do_tempo_e_exportacao(client, admin):
     assert ("SHIRLEY SILVA", "SE MOSSORO IV", "SE COREMAS") in [r[:3] for r in linhas]
     resumo = {r[0]: r[1:4] for r in wb["Resumo por ativo"].iter_rows(min_row=1, values_only=True) if r[0]}
     assert resumo["SE COREMAS"] == (1, 0, 1)
+
+
+def test_historico_de_permanencia(client, admin):
+    ids = _base()
+    h = client.get("/api/movimentacoes/historico", headers=admin).json()
+    assert len(h) == 1 and h[0]["colaborador"] == "SHIRLEY SILVA"
+    p = h[0]["periodos"]
+    assert [(x["ativo"], x["inicio"], x["fim"], x["dias"]) for x in p[:2]] == [
+        ("SE MOSSORO IV", "2026-08-13", "2026-08-29", 17), ("SE COREMAS", "2026-09-01", "2026-10-02", 32)]
+    assert p[-1]["em_andamento"] and p[-1]["fim"] is None
+    dias = {t["ativo"]: (t["dias_obra"], t["dias_fora"]) for t in h[0]["dias_por_ativo"]}
+    assert dias["SE COREMAS"] == (31, 0)  # 02/10 é folga: conta uma vez só, como fora
+    # quem esteve em Coremas em setembro
+    set_ = client.get("/api/movimentacoes/historico", params={"ativo_id": ids["cor"], "de": "2026-09-01", "ate": "2026-09-30"},
+                      headers=admin).json()
+    assert len(set_) == 1 and [x["ativo"] for x in set_[0]["periodos"]] == ["SE COREMAS"]
+    assert client.get("/api/movimentacoes/historico", params={"ativo_id": ids["cor"], "de": "2026-11-01"}, headers=admin).json() == []
+    arq = client.get("/api/movimentacoes/historico/exportar", headers=admin)
+    wb = load_workbook(BytesIO(arq.content))
+    assert wb.sheetnames == ["Períodos por ativo", "Dias por ativo"]
+    assert wb["Períodos por ativo"].cell(5, 3).value == "SE MOSSORO IV"
+
+
+def test_historico_conta_dias_dentro_do_filtro(client, admin):
+    ids = _base()
+    h = client.get("/api/movimentacoes/historico", params={"de": "2026-09-15", "ate": "2026-09-30"}, headers=admin).json()[0]
+    coremas = next(p for p in h["periodos"] if p["ativo"] == "SE COREMAS")
+    assert coremas["dias"] == 32 and coremas["dias_no_periodo"] == 16
+    assert {t["ativo"]: t["dias_obra"] for t in h["dias_por_ativo"]} == {"SE COREMAS": 16}

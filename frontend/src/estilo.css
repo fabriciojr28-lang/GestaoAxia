@@ -583,3 +583,17 @@ button.viz-linha:hover, button.viz-linha:focus-visible { background: var(--super
 /* Movimentações: de onde saiu → para onde foi */
 .de-para { display: flex; flex-direction: column; gap: 2px; }
 .de-para .seta { color: var(--primaria, #4f46e5); font-weight: 700; }
+
+/* Movimentações › Por colaborador (ativo e período) */
+.historico-cartao { padding: 0; overflow: hidden; margin-bottom: 14px; }
+.historico-topo { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: flex; gap: 12px;
+  justify-content: space-between; align-items: flex-start; flex-wrap: wrap; padding: 14px 18px 10px; }
+.historico-topo:focus-visible { outline: 2px solid var(--primaria, #4f46e5); outline-offset: -2px; }
+.historico-resumo { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+.chip-ativo { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #eef2ff; color: #3730a3; }
+.linha-tempo { position: relative; height: 10px; margin: 0 18px 10px; background: #eef1f5; border-radius: 5px; }
+.linha-tempo-seg { position: absolute; top: 0; bottom: 0; border-radius: 4px; box-shadow: 0 0 0 1px #fff; }
+.historico-cartao .tabela { margin: 0; }
+.legenda-tempo { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 4px 0 14px; align-items: center; }
+.legenda-tempo i { display: inline-block; width: 12px; height: 8px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }
+.texto-verde { color: #11734b; }

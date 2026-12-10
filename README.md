@@ -148,6 +148,18 @@ a cada importação, a cada lançamento/edição/exclusão e na inicialização.
 - **⬇ Exportar Excel** (com os filtros da tela): abas *Resumo por ativo* (entradas, saídas e saldo),
   *Movimentações* (lista completa com origem, destino, datas e dias) e *Transferências*.
 
+### Histórico por colaborador (ativo e período)
+
+*Movimentações › 🕒 Por colaborador*: para cada pessoa, a sequência de períodos — ativo, situação, de, até, dias e
+de onde veio —, uma linha do tempo e o total de dias em cada ativo. Vem da aba MOVIMENTAÇÃO do Faturamento (cada
+linha é um período num ativo) e dos lançamentos do sistema.
+
+- Sem data fim: vale até o dia anterior ao próximo registro da pessoa (marcado com *); o último em aberto está
+  "em andamento" e conta até hoje. A linha DESMOBILIZADO conta o tempo na obra até a desmobilização.
+- Filtros De/Até mostram quem esteve em obra no período; a coluna "No período" e os totais por ativo contam só os
+  dias dentro do filtro. Folga/férias/afastamento sobrepostos a um período na obra contam uma vez, como "fora".
+- **⬇ Exportar Excel**: abas *Períodos por ativo* (uma linha por período) e *Dias por ativo* (por colaborador).
+
 ## Administrador de lote (gestão separada)
 
 Perfil **Administrador de lote** (`gestor_lote`): uma gestão completa recortada nas obras de um coordenador —

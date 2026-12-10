@@ -103,6 +103,65 @@ def exportar(
                              headers={"Content-Disposition": f'attachment; filename="{nome}"'})
 
 
+def _historico(db: Session, u: m.Usuario, colaborador_id, coordenador_id, ativo_id, q, de, ate, tipo_engenharia=""):
+    """Períodos (ativo, de, até, dias) de cada colaborador. O período filtra quem esteve lá naquelas datas."""
+    from ..historico import _dias, dias_por_ativo, janela, no_intervalo, periodos
+    recorte = janela(de, ate)
+    hoje = date.today()
+    consulta = select(m.Movimentacao).join(m.Movimentacao.colaborador)
+    if u.eh_coordenador:
+        consulta = consulta.where(filtro_da_equipe(u))
+    if colaborador_id:
+        consulta = consulta.where(m.Movimentacao.colaborador_id == colaborador_id)
+    if coordenador_id:
+        consulta = consulta.where(m.Colaborador.id.in_(select(m.Movimentacao.colaborador_id).where(
+            m.Movimentacao.coordenador_id == coordenador_id)))
+    if q:
+        consulta = consulta.where(m.Colaborador.chave.like(f"%{chave_busca(q)}%"))
+    movs = db.scalars(consulta).all()
+    saida = []
+    for cid, itens in periodos(movs).items():
+        visiveis = [p for p in itens if no_intervalo(p, de, ate)
+                    and (not ativo_id or p["ativo_id"] == ativo_id)
+                    and (not tipo_engenharia or p["tipo_engenharia"] == tipo_engenharia)]
+        if not visiveis:
+            continue
+        for p in visiveis:  # dias dentro do período filtrado
+            p["dias_no_periodo"] = len(_dias(p, hoje) & recorte) if recorte is not None else p["dias"]
+        c = db.get(m.Colaborador, cid)
+        atual = itens[-1]
+        saida.append({
+            "colaborador_id": cid, "colaborador": c.nome, "funcao": getattr(c, "funcao", "") or "",
+            "situacao_hoje": m.SITUACOES_COLABORADOR.get(c.situacao, c.situacao),
+            "ativo_hoje": c.ativo_atual.nome if c.ativo_atual else "",
+            "ultimo_registro": atual["ativo"], "periodos": visiveis, "todos": len(itens),
+            "dias_por_ativo": dias_por_ativo(visiveis, hoje, recorte),
+            "coordenador": c.coordenador.nome if c.coordenador else "",
+        })
+    return sorted(saida, key=lambda h: h["colaborador"])
+
+
+@router.get("/historico")
+def historico(colaborador_id: int | None = None, coordenador_id: int | None = None, ativo_id: int | None = None,
+              q: str = "", de: date | None = None, ate: date | None = None, engenharia: str = "",
+              u: m.Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+    return _historico(db, u, colaborador_id, coordenador_id, ativo_id, q, de, ate, engenharia)
+
+
+@router.get("/historico/exportar")
+def historico_exportar(colaborador_id: int | None = None, coordenador_id: int | None = None, ativo_id: int | None = None,
+                       q: str = "", de: date | None = None, ate: date | None = None, engenharia: str = "",
+                       u: m.Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+    """Planilha: um período por linha (colaborador, ativo, de, até, dias) + dias por ativo de cada colaborador."""
+    from fastapi.responses import StreamingResponse
+    from ..exportar_movimentacoes import planilha_historico
+    dados = _historico(db, u, colaborador_id, coordenador_id, ativo_id, q, de, ate, engenharia)
+    nome = f"historico_ativos_{date.today():%Y_%m_%d}.xlsx"
+    return StreamingResponse(planilha_historico(dados, de, ate),
+                             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                             headers={"Content-Disposition": f'attachment; filename="{nome}"'})
+
+
 def _validar(db: Session, dados: MovimentacaoIn, u: m.Usuario, checar_equipe: bool = True) -> m.Colaborador:
     colab = db.get(m.Colaborador, dados.colaborador_id)
     if not colab:
