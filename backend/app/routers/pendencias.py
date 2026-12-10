@@ -123,6 +123,24 @@ def resolver(pid: int, dados: ResolverPendenciaIn, u=Depends(usuario_atual), db:
     return p
 
 
+@router.put("/{pid}/justificativa", response_model=PendenciaOut)
+def editar_justificativa(pid: int, dados: ResolverPendenciaIn, u=Depends(usuario_atual), db: Session = Depends(get_db)):
+    """Corrige o texto da justificativa (ou comentário de conclusão) sem reabrir a pendência."""
+    p = _buscar(db, pid, u)
+    if u.perfil == "leitura":
+        raise HTTPException(403, "Seu perfil é somente leitura.")
+    if p.status == "ABERTA":
+        raise HTTPException(400, "A pendência está em aberto: corrija o dado ou justifique-a.")
+    if p.status == "RESOLVIDA" and p.origem == "AUTOMATICA":
+        raise HTTPException(400, "Esta pendência foi resolvida pelo sistema quando o dado foi corrigido.")
+    comentario = dados.comentario.strip()
+    if p.status == "IGNORADA" and not comentario:
+        raise HTTPException(422, "A justificativa não pode ficar vazia: para voltar a cobrar, reabra a pendência.")
+    p.comentario, p.atualizado_por_id = comentario, u.id
+    db.commit()
+    return p
+
+
 @router.post("/{pid}/reabrir", response_model=PendenciaOut)
 def reabrir(pid: int, u=Depends(editor_ou_lote), db: Session = Depends(get_db)):
     p = _buscar(db, pid, u)

@@ -156,6 +156,15 @@ def criar_ativo(dados: AtivoIn, u=Depends(editor_ou_lote), db: Session = Depends
     return salvar(db, obj, u, novo=True)
 
 
+@router.get("/ativos/{obj_id}", response_model=AtivoOut)
+def obter_ativo(obj_id: int, u: m.Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+    """Um ativo completo (usado pela correção direto da pendência); coordenador/lote só os seus."""
+    obj = _buscar(db, m.Ativo, obj_id, "Ativo")
+    if u.eh_coordenador and obj.coordenador_id != u.coordenador_id:
+        raise HTTPException(404, "Ativo não encontrado.")
+    return obj
+
+
 @router.put("/ativos/{obj_id}", response_model=AtivoOut)
 def atualizar_ativo(obj_id: int, dados: AtivoIn, u: m.Usuario = Depends(pode_atualizar_cadastro),
                     db: Session = Depends(get_db)):

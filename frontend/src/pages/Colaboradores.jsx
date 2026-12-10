@@ -21,7 +21,7 @@ const VAZIO = {
 
 const CAMPOS_NULOS = ["coordenador_id", "ativo_atual_id", "data_admissao", "data_demissao"];
 
-function paraForm(c) {
+export function paraForm(c) {
   const f = { ...VAZIO };
   Object.keys(VAZIO).forEach((k) => (f[k] = c[k] ?? ""));
   f.coordenador_id = c.coordenador_id ? String(c.coordenador_id) : "";
@@ -50,7 +50,7 @@ function Historico({ colaboradorId }) {
   );
 }
 
-function FormColaborador({ inicial, aoSalvar, aoFechar, somenteLeitura }) {
+export function FormColaborador({ inicial, aoSalvar, aoFechar, somenteLeitura }) {
   const { opcoes, listas, pode, usuario } = useApp();
   // coordenador: a equipe é a dele e a obra só pode ser um ativo dele (outra equipe = transferência)
   const meu = pode.coordenador ? usuario.coordenador_id : null;

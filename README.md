@@ -284,8 +284,11 @@ A aba **Pendências** junta o que cada coordenador precisa resolver:
 
 - **Automáticas** (regras em `backend/app/pendencias.py`): ativo em uso fora da Matriz, datas da obra
   inconsistentes, ativo sem cidade de apoio ou sem coordenador, colaborador com cadastro incompleto e
-  registro de PRO com documentos em aberto. Fecham sozinhas quando o dado é corrigido; se não se
-  aplicarem, o coordenador pode **justificar** (deixa de ser cobrada).
+  registro de PRO com documentos em aberto. Fecham sozinhas quando o dado é corrigido. O botão
+  **Corrigir** abre o cadastro de origem (ativo, colaborador ou registro de PRO) já preenchido, com o que
+  falta em destaque: salvo ali, o dado muda em todo o sistema e a pendência fecha na hora. Se não se
+  aplicar, use **Não se aplica? Justificar** (deixa de ser cobrada). A justificativa pode ser corrigida
+  depois com **Editar justificativa**, sem reabrir a pendência.
 - **Manuais**: lançadas por admin/editor, com responsável e prazo; concluídas à mão.
 
 A cada `PENDENCIAS_VERIFICAR_MINUTOS` o sistema confere as regras e manda **um e-mail por coordenador**

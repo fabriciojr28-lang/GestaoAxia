@@ -101,3 +101,38 @@ def test_coordenador_ve_so_as_suas_e_justifica_automatica(client, admin):
     assert _pendencias(client, coord) == []  # justificada não reabre sozinha
     outra = _pendencias(client, admin)[0]
     assert client.post(f"/api/pendencias/{outra['id']}/resolver", json={}, headers=coord).status_code == 404
+
+
+def test_corrigir_pelo_cadastro_e_editar_justificativa(client, admin):
+    c1 = client.post("/api/coordenadores", json={"nome": "Rafael Bitu"}, headers=admin).json()
+    c2 = client.post("/api/coordenadores", json={"nome": "Helder Damasceno"}, headers=admin).json()
+    a = client.post("/api/ativos", json={"nome": "SE A", "inicio_obra": "2026-05-01", "finalizacao_obra": "2026-01-01",
+                                         "coordenador_id": c1["id"]}, headers=admin).json()
+    b = client.post("/api/ativos", json={"nome": "SE B", "coordenador_id": c2["id"]}, headers=admin).json()
+    client.post("/api/usuarios", json={"email": "rafael@teste.com", "nome": "Rafael", "perfil": "coordenador",
+                                       "coordenador_id": c1["id"], "senha": "senha-coord-123"}, headers=admin)
+    coord = entrar(client, "rafael@teste.com", "senha-coord-123")
+
+    # a ferramenta Corrigir abre o cadastro completo do ativo (só os do coordenador)
+    r = client.get(f"/api/ativos/{a['id']}", headers=coord)
+    assert r.status_code == 200 and r.json()["finalizacao_obra"] == "2026-01-01"
+    assert client.get(f"/api/ativos/{b['id']}", headers=coord).status_code == 404
+
+    # corrigir o dado de origem fecha a pendência sozinha
+    pid = _pendencias(client, coord)[0]["id"]
+    dados = {**r.json(), "finalizacao_obra": "2026-12-01"}
+    assert client.put(f"/api/ativos/{a['id']}", json=dados, headers=coord).status_code == 200
+    assert _pendencias(client, coord) == []
+    fechada = next(p for p in _pendencias(client, coord, status="TODAS") if p["id"] == pid)
+    assert fechada["status"] == "RESOLVIDA"
+    # resolvida pelo sistema: o texto automático não é editável
+    assert client.put(f"/api/pendencias/{pid}/justificativa", json={"comentario": "x"}, headers=coord).status_code == 400
+
+    # justificativa pode ser corrigida depois, sem reabrir; vazia não
+    client.put(f"/api/ativos/{a['id']}", json={**dados, "finalizacao_obra": "2026-01-01"}, headers=coord)
+    pid = _pendencias(client, coord)[0]["id"]
+    assert client.put(f"/api/pendencias/{pid}/justificativa", json={"comentario": "x"}, headers=coord).status_code == 400
+    client.post(f"/api/pendencias/{pid}/resolver", json={"comentario": "Obra reprogramda"}, headers=coord)
+    r = client.put(f"/api/pendencias/{pid}/justificativa", json={"comentario": "Obra reprogramada pela Axia"}, headers=coord)
+    assert r.status_code == 200 and r.json()["comentario"] == "Obra reprogramada pela Axia" and r.json()["status"] == "IGNORADA"
+    assert client.put(f"/api/pendencias/{pid}/justificativa", json={"comentario": " "}, headers=coord).status_code == 422

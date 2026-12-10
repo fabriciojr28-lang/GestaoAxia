@@ -13,7 +13,7 @@ const COR_DOC = { OK: "verde", PENDENTE: "laranja", A_VALIDAR: "amarela", NA: "n
 const COR_STATUS = { Completo: "verde", Incompleto: "laranja", "Sem evidência": "vermelha", "Não aplicável": "neutra" };
 const SIGLA_DOC = { apr: "APR", pex: "PEX", cr: "CR", lista_forum: "FOR", lista_rpac: "RPAC", forum_aprovacao: "APROV" };
 
-function FormPro({ inicial, contratadas, aoSalvar, aoFechar }) {
+export function FormPro({ inicial, contratadas, aoSalvar, aoFechar }) {
   const { opcoes, listas } = useApp();
   const [form, setForm] = useState(inicial);
   const [erro, setErro] = useState("");
@@ -78,6 +78,13 @@ const NOVO = {
   observacao: "", responsavel_acao: "", proxima_acao: "", link_evidencia: "", prazo: "",
 };
 
+export function paraFormPro(r) {
+  const f = { ...NOVO };
+  Object.keys(NOVO).forEach((k) => (f[k] = r[k] ?? ""));
+  ["contratada_id", "ativo_id", "coordenador_id"].forEach((k) => (f[k] = r[k] ? String(r[k]) : ""));
+  return { ...f, id: r.id };
+}
+
 export default function Pro() {
   const { opcoes, listas, pode, naEngenharia } = useApp();
   const [params] = useSearchParams();
@@ -95,13 +102,6 @@ export default function Pro() {
   const visoes = [["dashboard", "▦ Dashboard"], ["lista", "☰ Lista"],
     ["documentos", `📎 Documentos${paraAvaliar ? ` · ${paraAvaliar} para avaliar` : (aguardando.dados?.length ? ` · ${aguardando.dados.length} aguardando` : "")}`]];
   const muda = (c) => (v) => setFiltros((f) => ({ ...f, [c]: v }));
-
-  const paraForm = (r) => {
-    const f = { ...NOVO };
-    Object.keys(NOVO).forEach((k) => (f[k] = r[k] ?? ""));
-    ["contratada_id", "ativo_id", "coordenador_id"].forEach((k) => (f[k] = r[k] ? String(r[k]) : ""));
-    return { ...f, id: r.id };
-  };
 
   async function excluir(r) {
     if (!confirmar(`Excluir o registro "${r.atividade.slice(0, 60)}"?`)) return;
@@ -178,7 +178,7 @@ export default function Pro() {
                   </td>
                   <td className="nowrap acoes-linha">
                     {r.link_evidencia && <a className="botao botao-pequeno" href={r.link_evidencia} target="_blank" rel="noreferrer">Abrir</a>}
-                    <button className="botao botao-pequeno" onClick={() => setEditando(paraForm(r))}>{pode.editar ? "Editar" : "Ver"}</button>
+                    <button className="botao botao-pequeno" onClick={() => setEditando(paraFormPro(r))}>{pode.editar ? "Editar" : "Ver"}</button>
                     {pode.editar && <button className="botao botao-pequeno botao-perigo" onClick={() => excluir(r)}>×</button>}
                   </td>
                 </tr>
