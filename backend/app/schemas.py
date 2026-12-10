@@ -271,6 +271,7 @@ class MovimentacaoIn(BaseModel):
     colaborador_id: int
     tipo: str
     ativo_id: int | None = None
+    ativo_origem_id: int | None = None  # "saiu de": automático pelo lançamento anterior; informe se não houver
     coordenador_id: int | None = None
     data_inicio: date
     data_fim: date | None = None
@@ -299,6 +300,8 @@ class MovimentacaoOut(Base):
     tipo: str
     ativo_id: int | None
     ativo: Ref | None = None
+    ativo_origem_id: int | None = None
+    ativo_origem: Ref | None = None
     coordenador_id: int | None
     coordenador: Ref | None = None
     data_inicio: date

@@ -283,14 +283,17 @@ class Movimentacao(Auditoria, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     colaborador_id: Mapped[int] = mapped_column(ForeignKey("colaboradores.id", ondelete="RESTRICT"), index=True)
     tipo: Mapped[str] = mapped_column(String(20))
-    ativo_id: Mapped[int | None] = mapped_column(ForeignKey("ativos.id", ondelete="RESTRICT"))
+    ativo_id: Mapped[int | None] = mapped_column(ForeignKey("ativos.id", ondelete="RESTRICT"))  # destino / onde estava
+    # de onde a pessoa saiu: ativo do lançamento anterior dela (calculado pela linha do tempo)
+    ativo_origem_id: Mapped[int | None] = mapped_column(ForeignKey("ativos.id", ondelete="SET NULL"))
     coordenador_id: Mapped[int | None] = mapped_column(ForeignKey("coordenadores.id", ondelete="SET NULL"))
     data_inicio: Mapped[date] = mapped_column(Date, index=True)
     data_fim: Mapped[date | None] = mapped_column(Date, index=True)
     observacoes: Mapped[str] = mapped_column(Text, default="")
 
     colaborador: Mapped[Colaborador] = relationship()
-    ativo: Mapped[Ativo | None] = relationship()
+    ativo: Mapped[Ativo | None] = relationship(foreign_keys=[ativo_id])
+    ativo_origem: Mapped[Ativo | None] = relationship(foreign_keys=[ativo_origem_id])
     coordenador: Mapped[Coordenador | None] = relationship()
 
     def dias_no_mes(self, ano: int, mes: int) -> int:

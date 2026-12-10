@@ -13,7 +13,7 @@ from .. import pendencias
 from ..db import get_db
 from ..schemas import RespostaTransferenciaIn, SolicitacaoTransferenciaIn, SolicitacaoTransferenciaOut
 from ..security import pode_lancar_movimentacao, usuario_atual
-from ..servicos import aplicar_movimentacao_no_colaborador, exigir_mes_aberto, na_equipe
+from ..servicos import aplicar_movimentacao_no_colaborador, exigir_mes_aberto, na_equipe, recalcular_origens
 
 router = APIRouter(prefix="/api/transferencias", tags=["transferências"])
 
@@ -100,9 +100,11 @@ def aprovar(tid: int, dados: RespostaTransferenciaIn, tarefas: BackgroundTasks, 
     mov = m.Movimentacao(colaborador_id=t.colaborador_id, tipo=t.tipo, ativo_id=t.ativo_id,
                          coordenador_id=t.coordenador_destino_id, data_inicio=t.data_inicio,
                          observacoes=" ".join(p for p in (t.observacoes, nota) if p),
-                         criado_por_id=t.criado_por_id, atualizado_por_id=u.id)  # quem pediu continua vendo
+                         criado_por_id=t.criado_por_id, atualizado_por_id=u.id,  # quem pediu continua vendo
+                         ativo_origem_id=t.colaborador.ativo_atual_id)
     db.add(mov)
     db.flush()
+    recalcular_origens(db, [mov.colaborador_id])
     db.refresh(mov)
     aplicar_movimentacao_no_colaborador(db, mov)
     t.status, t.resposta, t.respondido_em, t.respondido_por_id = "APROVADA", dados.motivo.strip(), m.agora(), u.id

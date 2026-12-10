@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { api } from "../api";
+import { api, baixar } from "../api";
 import { PainelImportacao } from "../components/Importar";
 import {
   Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados,
@@ -15,9 +15,31 @@ const COR_TIPO = {
 };
 
 const VAZIO = {
-  colaborador_id: "", tipo: "", ativo_id: "", coordenador_id: "", data_inicio: hojeISO(), data_fim: "",
+  colaborador_id: "", tipo: "", ativo_id: "", ativo_origem_id: "", coordenador_id: "", data_inicio: hojeISO(), data_fim: "",
   observacoes: "",
 };
+
+/** "Saiu de → Foi para": transferência/mobilização mostra a origem; desmobilização, de onde saiu. */
+function DePara({ m, opcoes }) {
+  const destino = m.ativo?.nome;
+  if (opcoes.tipos_com_destino.includes(m.tipo) || m.tipo === "RETORNO_FOLGA") {
+    const mesmo = m.ativo_origem && m.ativo_origem.id === m.ativo?.id;
+    return (
+      <div className="de-para">
+        {m.ativo_origem ? <span>{m.ativo_origem.nome}</span>
+          : m.tipo === "TRANSFERIDO"
+            ? <span className="suave" title="Primeiro registro da pessoa na planilha: sem ativo anterior. Informe em Editar.">origem não informada</span>
+            : <span className="suave" title="Sem ativo anterior registrado: primeira obra da pessoa">1ª mobilização</span>}
+        <span><span className="seta" aria-label="para">→</span> <strong>{destino || "—"}</strong>
+          {mesmo && <span className="suave pequeno"> (mesmo ativo)</span>}</span>
+      </div>
+    );
+  }
+  if (m.tipo === "DESMOBILIZADO") {
+    return <div className="de-para"><span>{destino || "—"}</span><span><span className="seta">→</span> <span className="suave">saiu da empresa</span></span></div>;
+  }
+  return <span>{destino ? <>{destino} <span className="suave pequeno">(base)</span></> : "—"}</span>;
+}
 
 function FormMovimentacao({ inicial, colaboradores, aoSalvar, aoFechar }) {
   const { opcoes, listas, pode } = useApp();
@@ -41,7 +63,7 @@ function FormMovimentacao({ inicial, colaboradores, aoSalvar, aoFechar }) {
     setErro("");
     try {
       const { colaborador: _ignorado, ...resto } = form;
-      const corpo = limparVazios(resto, ["colaborador_id", "ativo_id", "coordenador_id", "data_fim"]);
+      const corpo = limparVazios(resto, ["colaborador_id", "ativo_id", "ativo_origem_id", "coordenador_id", "data_fim"]);
       if (pedeTransferencia) {
         const { colaborador_id, ativo_id, tipo, data_inicio, observacoes } = corpo;
         await api("/transferencias", { method: "POST", body: { colaborador_id, ativo_id, tipo, data_inicio, observacoes } });
@@ -81,6 +103,12 @@ function FormMovimentacao({ inicial, colaboradores, aoSalvar, aoFechar }) {
         <Busca valor={form.ativo_id} aoMudar={muda("ativo_id")} itens={listas.ativos} obrigatorio={comDestino}
           placeholder="Digite o ativo…" />
       </Campo>
+      {comDestino && (
+        <Campo rotulo="Saiu de (ativo de origem)"
+          dica="Preenchido sozinho pelo lançamento anterior da pessoa. Informe só se for o primeiro registro dela.">
+          <Busca valor={form.ativo_origem_id} aoMudar={muda("ativo_origem_id")} itens={listas.ativos} placeholder="Automático" />
+        </Campo>
+      )}
       {pedeTransferencia && (
         <div className="info-linha campo-largo aviso-transferencia">
           <strong>{ativo.nome}</strong> é da equipe de <strong>{ativo.coordenador?.nome}</strong>. Será enviada uma
@@ -216,9 +244,21 @@ export default function Movimentacoes() {
   const [tipo, setTipo] = useState("");
   const [coord, setCoord] = useState("");
   const [busca, setBusca] = useState("");
+  const [ativoFiltro, setAtivoFiltro] = useState("");
   const [editando, setEditando] = useState(null);
+  const [exportando, setExportando] = useState(false);
 
-  const filtros = { mes, tipo, coordenador_id: coord, q: busca };
+  const filtros = { mes, tipo, coordenador_id: coord, q: busca, ativo_id: ativoFiltro };
+  async function exportar() {
+    setExportando(true);
+    try {
+      await baixar("/movimentacoes/exportar", filtros, `movimentacoes_${(mes || hojeISO()).slice(0, 7).replace("-", "_")}.xlsx`);
+    } catch (e) {
+      avisar(e.message, "erro");
+    } finally {
+      setExportando(false);
+    }
+  }
   const { dados: brutos, erro, carregando, recarregar } = useDados("/movimentacoes", filtros);
   const dados = brutos && brutos.filter(naEngenharia);
   const colabs = useDados("/colaboradores");
@@ -246,6 +286,7 @@ export default function Movimentacoes() {
   const abrirEdicao = (m) =>
     setEditando({
       id: m.id, colaborador: m.colaborador, colaborador_id: String(m.colaborador_id), tipo: m.tipo, ativo_id: m.ativo_id ? String(m.ativo_id) : "",
+      ativo_origem_id: m.ativo_origem_id ? String(m.ativo_origem_id) : "",
       coordenador_id: m.coordenador_id ? String(m.coordenador_id) : "", data_inicio: m.data_inicio,
       data_fim: m.data_fim || "", observacoes: m.observacoes,
     });
@@ -292,6 +333,13 @@ export default function Movimentacoes() {
         <Campo rotulo="Colaborador">
           <input type="search" placeholder="Buscar por nome…" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </Campo>
+        <Campo rotulo="Ativo (entrou ou saiu)">
+          <Busca valor={ativoFiltro} aoMudar={setAtivoFiltro} itens={listas.ativos} placeholder="Todos os ativos" />
+        </Campo>
+        <div className="espaco" />
+        <button className="botao" onClick={exportar} disabled={exportando} title="Planilha para a gerência: de qual ativo saiu, para qual foi, datas e resumo por ativo">
+          {exportando ? "Gerando…" : "⬇ Exportar Excel"}
+        </button>
       </div>
 
       {dados && dados.length > 0 && (
@@ -317,7 +365,7 @@ export default function Movimentacoes() {
               <tr>
                 <th>Colaborador</th>
                 <th>Movimentação</th>
-                <th>Ativo / obra</th>
+                <th>Saiu de → Foi para</th>
                 <th>Início</th>
                 <th>Fim</th>
                 <th>Coordenador</th>
@@ -331,7 +379,7 @@ export default function Movimentacoes() {
                 <tr key={m.id}>
                   <td className="forte">{m.colaborador.nome}</td>
                   <td><Etiqueta tipo={COR_TIPO[m.tipo]}>{opcoes.tipos_movimentacao[m.tipo]}</Etiqueta></td>
-                  <td>{m.ativo?.nome || "—"}</td>
+                  <td><DePara m={m} opcoes={opcoes} /></td>
                   <td className="nowrap">{dataBR(m.data_inicio)}</td>
                   <td className="nowrap">{dataBR(m.data_fim) || "—"}</td>
                   <td>{m.coordenador?.nome || "—"}</td>

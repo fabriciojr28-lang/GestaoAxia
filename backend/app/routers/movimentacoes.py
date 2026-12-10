@@ -15,7 +15,8 @@ from ..db import get_db
 from ..schemas import MovimentacaoIn, MovimentacaoOut
 from ..security import pode_lancar_movimentacao, usuario_atual
 from ..servicos import (
-    aplicar_movimentacao_no_colaborador, exigir_mes_aberto, limites_mes, na_equipe, na_equipe_sql, salvar,
+    aplicar_movimentacao_no_colaborador, exigir_mes_aberto, limites_mes, na_equipe, na_equipe_sql, recalcular_origens,
+    salvar,
 )
 from ..texto import chave_busca
 
@@ -46,12 +47,8 @@ def _pode_mexer(usuario: m.Usuario, mov: m.Movimentacao) -> bool:
             or na_equipe(mov.colaborador, usuario.coordenador_id))
 
 
-@router.get("", response_model=list[MovimentacaoOut])
-def listar(
-    mes: date | None = None, colaborador_id: int | None = None, tipo: str = "",
-    coordenador_id: int | None = None, ativo_id: int | None = None, q: str = "",
-    u: m.Usuario = Depends(usuario_atual), db: Session = Depends(get_db),
-):
+def _consulta(u: m.Usuario, mes: date | None, colaborador_id: int | None, tipo: str,
+              coordenador_id: int | None, ativo_id: int | None, q: str):
     consulta = (select(m.Movimentacao).join(m.Movimentacao.colaborador)
                 .order_by(m.Movimentacao.data_inicio.desc(), m.Movimentacao.id.desc()))
     if u.eh_coordenador:
@@ -66,10 +63,20 @@ def listar(
         consulta = consulta.where(m.Movimentacao.tipo == tipo)
     if coordenador_id:
         consulta = consulta.where(m.Movimentacao.coordenador_id == coordenador_id)
-    if ativo_id:
-        consulta = consulta.where(m.Movimentacao.ativo_id == ativo_id)
+    if ativo_id:  # quem entrou ou saiu do ativo
+        consulta = consulta.where(or_(m.Movimentacao.ativo_id == ativo_id, m.Movimentacao.ativo_origem_id == ativo_id))
     if q:
         consulta = consulta.where(m.Colaborador.chave.like(f"%{chave_busca(q)}%"))
+    return consulta
+
+
+@router.get("", response_model=list[MovimentacaoOut])
+def listar(
+    mes: date | None = None, colaborador_id: int | None = None, tipo: str = "",
+    coordenador_id: int | None = None, ativo_id: int | None = None, q: str = "",
+    u: m.Usuario = Depends(usuario_atual), db: Session = Depends(get_db),
+):
+    consulta = _consulta(u, mes, colaborador_id, tipo, coordenador_id, ativo_id, q)
     autores = {x.id: x.nome for x in db.scalars(select(m.Usuario))}
     saida = []
     for mov in db.scalars(consulta.limit(1000)):
@@ -79,12 +86,30 @@ def listar(
     return saida
 
 
+@router.get("/exportar")
+def exportar(
+    mes: date | None = None, colaborador_id: int | None = None, tipo: str = "",
+    coordenador_id: int | None = None, ativo_id: int | None = None, q: str = "",
+    u: m.Usuario = Depends(usuario_atual), db: Session = Depends(get_db),
+):
+    """Planilha para a gerência (com os filtros da tela): de qual ativo saiu, para qual foi, datas e dias."""
+    from fastapi.responses import StreamingResponse
+    from ..exportar_movimentacoes import planilha_movimentacoes
+    movs = db.scalars(_consulta(u, mes, colaborador_id, tipo, coordenador_id, ativo_id, q)).all()
+    autores = {x.id: x.nome for x in db.scalars(select(m.Usuario))}
+    nome = f"movimentacoes_{mes:%Y_%m}.xlsx" if mes else f"movimentacoes_{date.today():%Y_%m_%d}.xlsx"
+    return StreamingResponse(planilha_movimentacoes(movs, autores, mes),
+                             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                             headers={"Content-Disposition": f'attachment; filename="{nome}"'})
+
+
 def _validar(db: Session, dados: MovimentacaoIn, u: m.Usuario, checar_equipe: bool = True) -> m.Colaborador:
     colab = db.get(m.Colaborador, dados.colaborador_id)
     if not colab:
         raise HTTPException(422, "Colaborador não encontrado.")
-    if dados.ativo_id and not db.get(m.Ativo, dados.ativo_id):
-        raise HTTPException(422, "Ativo não encontrado.")
+    for campo in ("ativo_id", "ativo_origem_id"):
+        if getattr(dados, campo) and not db.get(m.Ativo, getattr(dados, campo)):
+            raise HTTPException(422, "Ativo não encontrado.")
     if dados.coordenador_id and not db.get(m.Coordenador, dados.coordenador_id):
         raise HTTPException(422, "Coordenador não encontrado.")
     if checar_equipe and u.eh_coordenador and not na_equipe(colab, u.coordenador_id):
@@ -115,8 +140,11 @@ def criar(dados: MovimentacaoIn, u: m.Usuario = Depends(pode_lancar_movimentacao
         mov.coordenador_id = u.coordenador_id  # o responsável é sempre quem lançou
     elif not mov.coordenador_id:
         mov.coordenador_id = colab.coordenador_id
+    if not mov.ativo_origem_id:  # onde estava antes deste lançamento (vale se não houver lançamento anterior)
+        mov.ativo_origem_id = colab.ativo_atual_id
     db.add(mov)
     db.flush()
+    recalcular_origens(db, [mov.colaborador_id])
     aplicar_movimentacao_no_colaborador(db, mov)
     salvar(db, mov, u, novo=True)
     return serializar(db, mov)
@@ -137,9 +165,11 @@ def atualizar(mov_id: int, dados: MovimentacaoIn, u: m.Usuario = Depends(pode_la
     valores = dados.model_dump()
     if u.eh_coordenador:
         valores["coordenador_id"] = mov.coordenador_id or u.coordenador_id
+    antes = mov.colaborador_id
     for campo, valor in valores.items():
         setattr(mov, campo, valor)
     db.flush()
+    recalcular_origens(db, [antes, mov.colaborador_id])
     db.refresh(mov)
     aplicar_movimentacao_no_colaborador(db, mov)
     salvar(db, mov, u, novo=False)
@@ -153,5 +183,8 @@ def excluir(mov_id: int, u: m.Usuario = Depends(pode_lancar_movimentacao), db: S
         raise HTTPException(404, "Movimentação não encontrada.")
     _bloquear_transferencia_aprovada(db, u, mov)
     exigir_mes_aberto(db, mov.data_inicio, u)
+    colab_id = mov.colaborador_id
     db.delete(mov)
+    db.flush()
+    recalcular_origens(db, [colab_id])
     db.commit()

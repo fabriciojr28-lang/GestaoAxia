@@ -31,7 +31,7 @@ from .db import SessionLocal, criar_tabelas
 from .importar_ativos import APELIDOS
 from .importar import ORIGEM, TIPO_MOV, Resolvedor, _achar, _codigo, _data, _linhas, _tipo_engenharia, _txt
 from .pendencias import atualizar_pendencias
-from .servicos import editores_coordenadores
+from .servicos import editores_coordenadores, recalcular_origens
 from .texto import chave_busca, limpar_nome
 
 PLANILHA_EFETIVO = "EFETIVO SST BV"
@@ -363,6 +363,7 @@ def sincronizar_movimentacoes(db: Session, arquivo) -> list[str]:
         atualizadas += mudou
         iguais += not mudou
     db.flush()
+    n_origens = recalcular_origens(db)  # de onde saiu cada um, pela sequência de datas da aba
 
     resumo = [
         f"Linhas na aba MOVIMENTAÇÃO: {len(linhas)}",
@@ -370,6 +371,7 @@ def sincronizar_movimentacoes(db: Session, arquivo) -> list[str]:
         + (f" ({', '.join(f'{k} {q}' for k, q in novas.most_common())})" if novas else ""),
         f"Movimentações atualizadas: {atualizadas}",
         f"Já existentes sem mudança: {iguais}",
+        f"Ativo de origem (de onde saiu) preenchido/ajustado: {n_origens}",
         f"Nomes sem cadastro no sistema (importe antes o EFETIVO): {len(sem_cadastro)}",
     ]
     return (resumo + ["", "Sem cadastro:"] + (sem_cadastro or ["nenhum"])

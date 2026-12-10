@@ -111,6 +111,51 @@ def aplicar_movimentacao_no_colaborador(db: Session, mov: m.Movimentacao, hoje: 
         c.situacao = {"FOLGA": "FOLGA", "FERIAS": "FERIAS", "AFASTADO": "AFASTADO"}[mov.tipo]
 
 
+TIPOS_COM_ORIGEM = m.TIPOS_COM_DESTINO | {"RETORNO_FOLGA"}
+
+
+def recalcular_origens(db: Session, colaborador_ids=None) -> int:
+    """Preenche o "de onde saiu" das mobilizações e transferências pela linha do tempo de cada colaborador.
+
+    A planilha de Faturamento traz, em cada linha, o ativo em que a pessoa ficou naquele período. A origem é o
+    ativo do lançamento anterior dela (qualquer tipo com ativo: obra, folga na base, transferência...).
+    Sem lançamento anterior, mantém o que já houver (ex.: o ativo do cadastro no momento do lançamento manual).
+    Devolve quantas origens mudaram. Sem commit.
+    """
+    consulta = select(m.Movimentacao).order_by(m.Movimentacao.colaborador_id, m.Movimentacao.data_inicio, m.Movimentacao.id)
+    if colaborador_ids is not None:
+        ids = {i for i in colaborador_ids if i}
+        if not ids:
+            return 0
+        consulta = consulta.where(m.Movimentacao.colaborador_id.in_(ids))
+    mudou, atual, anterior = 0, None, None
+    for mov in db.scalars(consulta):
+        if mov.colaborador_id != atual:
+            atual, anterior = mov.colaborador_id, None
+        if mov.tipo in TIPOS_COM_ORIGEM:
+            novo = anterior if anterior is not None else mov.ativo_origem_id
+        else:
+            novo = None
+        if mov.ativo_origem_id != novo:
+            mov.ativo_origem_id = novo
+            mudou += 1
+        if mov.ativo_id:
+            anterior = mov.ativo_id
+    return mudou
+
+
+def recalcular_origens_na_inicializacao(sessao_factory):
+    import logging
+    try:
+        with sessao_factory() as db:
+            n = recalcular_origens(db)
+            db.commit()
+        if n:
+            logging.getLogger("gestaoaxia.movimentacoes").info("Ativo de origem preenchido em %s movimentação(ões)", n)
+    except Exception:
+        logging.getLogger("gestaoaxia.movimentacoes").exception("Falha ao calcular o ativo de origem")
+
+
 def movimentacoes_do_mes(db: Session, mes: date):
     ini, fim = limites_mes(mes)
     return db.scalars(

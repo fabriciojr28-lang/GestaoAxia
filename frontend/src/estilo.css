@@ -579,3 +579,7 @@ button.viz-linha:hover, button.viz-linha:focus-visible { background: var(--super
 .botao-aprovar { background: #e7f7ee; border-color: #9fd8b5; color: #11734b; }
 .botao-aprovar:hover { background: #d3f0df; }
 @media (max-width: 760px) { .doc-envio { grid-template-columns: 1fr; } }
+
+/* Movimentações: de onde saiu → para onde foi */
+.de-para { display: flex; flex-direction: column; gap: 2px; }
+.de-para .seta { color: var(--primaria, #4f46e5); font-weight: 700; }

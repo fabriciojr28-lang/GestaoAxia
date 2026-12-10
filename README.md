@@ -135,6 +135,19 @@ preencher **ativo atual** e **coordenador** de quem está em branco (o coordenad
 O que já está preenchido e diverge da Matriz não é trocado: aparece no relatório para conferir. Técnico listado em
 mais de uma obra recebe só o coordenador (se for o mesmo); obras fora de uso ou com TST desmobilizado não contam.
 
+## Movimentações: de onde saiu → para onde foi
+
+Cada mobilização/transferência mostra **Saiu de → Foi para**. A planilha de Faturamento (aba MOVIMENTAÇÃO) traz em
+cada linha o ativo em que a pessoa ficou naquele período; o sistema ordena as linhas de cada colaborador pelas datas
+e usa como origem o ativo do registro anterior dela (obra, folga na base, outra transferência). Isso é recalculado
+a cada importação, a cada lançamento/edição/exclusão e na inicialização.
+
+- Sem registro anterior: "origem não informada" (transferência) ou "1ª mobilização". Dá para informar à mão em
+  *Editar › Saiu de (ativo de origem)*.
+- O filtro **Ativo (entrou ou saiu)** traz quem chegou e quem saiu de uma obra.
+- **⬇ Exportar Excel** (com os filtros da tela): abas *Resumo por ativo* (entradas, saídas e saldo),
+  *Movimentações* (lista completa com origem, destino, datas e dias) e *Transferências*.
+
 ## Administrador de lote (gestão separada)
 
 Perfil **Administrador de lote** (`gestor_lote`): uma gestão completa recortada nas obras de um coordenador —
