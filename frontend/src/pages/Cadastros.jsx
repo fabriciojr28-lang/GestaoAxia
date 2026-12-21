@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, baixar } from "../api";
 import { PainelImportacao } from "../components/Importar";
-import { Busca, Campo, Carregando, Erro, Etiqueta, Modal, PorTecnico, Selecao, Vazio, avisar, confirmar, limparVazios, useDados } from "../components/ui";
+import { Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados } from "../components/ui";
 import { useApp } from "../contexto";
 import { SeletorVisao, useVisao } from "../components/Graficos";
 import { DashAtivos } from "../components/Dashboards";
@@ -188,7 +188,7 @@ function Ativos() {
       <div className="tabela-caixa">
         <p className="chip-total">{itens.length} ativo(s)</p>
         <table className="tabela">
-          <thead><tr><th>Nº Contrato</th><th>Ativo / obra</th><th>Engenharia</th><th>Local</th><th>Situação da obra</th><th>Efetivo</th><th>Técnicos SST</th><th>Por técnico</th><th>Energização</th><th>Coordenador</th><th>Pendências</th><th aria-label="Ações" /></tr></thead>
+          <thead><tr><th>Nº Contrato</th><th>Ativo / obra</th><th>Engenharia</th><th>Local</th><th>Situação da obra</th><th>Efetivo</th><th>Técnicos SST</th><th>Energização</th><th>Coordenador</th><th>Pendências</th><th aria-label="Ações" /></tr></thead>
           <tbody>
             {itens.map((a) => (
               <tr key={a.id} className={a.em_uso ? "" : "linha-inativa"}>
@@ -201,7 +201,6 @@ function Ativos() {
                 <td>{a.situacao_obra && <Etiqueta tipo={COR_OBRA[a.situacao_obra]}>{opcoes.situacoes_obra?.[a.situacao_obra]}</Etiqueta>}</td>
                 <td>{a.efetivo ? a.efetivo.toLocaleString("pt-BR") : <span className="suave">—</span>}</td>
                 <td>{a.colaboradores || <span className="suave">0</span>}</td>
-                <td>{a.em_uso && <PorTecnico efetivo={a.efetivo} tecnicos={a.colaboradores} />}</td>
                 <td className="nowrap">{a.energizacao_prevista ? dataBR(a.energizacao_prevista) : ""}</td>
                 <td>{a.coordenador?.nome || <span className="falta">—</span>}</td>
                 <td>{a.pendencias_abertas ? <Link to="/pendencias"><Etiqueta tipo="vermelha">{a.pendencias_abertas}</Etiqueta></Link> : <span className="suave">0</span>}</td>

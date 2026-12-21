@@ -1,14 +1,15 @@
 """Atualiza os cadastros de colaboradores pelas planilhas, sem apagar nada do sistema.
 
-    EFETIVO SST BV*.xlsx                   -> dados pessoais e funcionais (e-mail, telefone, CPF, função, obra...)
+    EFETIVO SST BV*.xlsx                   -> só dados pessoais e funcionais (e-mail, telefone, CPF, função...);
+                                              coordenador e obra/ativo NÃO são lidos daqui
     Faturamento Movimentacao Mensal*.xlsx  -> aba FECHAMENTO MENSAL: tipo de veículo e hospedagem de cada um;
                                               aba MOVIMENTAÇÃO: obra, folga, férias, transferências (histórico)
 
 Regras:
 - célula vazia nunca apaga dado do sistema; valor diferente na planilha substitui (e aparece no relatório);
 - colaborador novo no EFETIVO é cadastrado; quem não está na planilha é mantido;
-- coordenador e obra atual só são preenchidos quando estão vazios: a equipe é controlada pelas
-  movimentações e transferências do sistema, então diferenças só aparecem no relatório para conferir;
+- coordenador e obra atual vêm da Gestão de Ativos (Matriz, coluna TÉCNICO SST) e das movimentações e
+  transferências do sistema — as colunas COORD. TÉC e IDENTIFICAÇÃO DO ATIVO do EFETIVO são ignoradas;
 - veículo e hospedagem também são corrigidos no fechamento dos meses ainda abertos.
 
 Uso (dentro de backend/):
@@ -121,7 +122,7 @@ def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
 
     r = _resolvedor(db, avisos)
     vistos: set[int] = set()
-    novos, mudancas, conferir, mantidos = [], [], [], []
+    novos, mudancas, mantidos = [], [], []
     pelo_coordenador = editores_coordenadores(db)
     programadas: list[tuple] = []  # férias das colunas FÉRIAS (INÍCIO/FIM)
     for x in linhas:
@@ -143,19 +144,17 @@ def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
             "email_corporativo": _txt(x.get("E MAIL CORPORATIVO")).lower(),
             "email_pessoal": _txt(x.get("E MAIL PESSOAL")).lower(),
         }
-        coord = _achar_coord(r, x.get("COORD TEC"), avisos)
-        ativo = _achar_ativo(r, x.get("IDENTIFICACAO DO ATIVO"), avisos)
         ferias = (_data(x.get("FERIAS INICIO")), _data(x.get("FERIAS FIM")), x["_linha"], nome)
 
         if c is None:
-            c = m.Colaborador(nome=nome, chave=chave_busca(nome), coordenador=coord, ativo_atual=ativo,
+            c = m.Colaborador(nome=nome, chave=chave_busca(nome),
                               situacao="DESMOBILIZADO" if status == "DESMOBILIZADO" else "MOBILIZADO",
                               **{k: v for k, v in plan.items() if v not in (None, "")})
             db.add(c)
             r.colabs[c.chave] = c
             vistos.add(id(c))
             programadas.append((c, *ferias))
-            novos.append(f"{nome} — {coord.nome if coord else 'sem coordenador'}, {ativo.nome if ativo else 'sem obra'}")
+            novos.append(nome)
             continue
         vistos.add(id(c))
         programadas.append((c, *ferias))
@@ -177,19 +176,6 @@ def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
         if alteracoes:
             mudancas.append(f"{c.nome} — " + "; ".join(alteracoes))
 
-        # equipe e obra: o sistema manda (movimentações/transferências); a planilha só completa o que falta
-        if coord and c.coordenador_id is None:
-            c.coordenador = coord
-            mudancas.append(f"{c.nome} — coordenador preenchido: {coord.nome}")
-        elif coord and c.coordenador_id != coord.id:
-            conferir.append(f"{c.nome}: coordenador no sistema {c.coordenador.nome if c.coordenador else '-'}, "
-                            f"na planilha {coord.nome}")
-        if ativo and c.ativo_atual_id is None:
-            c.ativo_atual = ativo
-            mudancas.append(f"{c.nome} — obra preenchida: {ativo.nome}")
-        elif ativo and c.ativo_atual_id != ativo.id:
-            conferir.append(f"{c.nome}: obra no sistema {c.ativo_atual.nome if c.ativo_atual else '-'}, "
-                            f"na planilha {ativo.nome}")
     db.flush()
 
     n_ferias = 0
@@ -218,15 +204,12 @@ def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
         f"Colaboradores novos: {len(novos)}",
         f"Colaboradores com dados atualizados: {len({t.split(' — ')[0] for t in mudancas})}",
         f"Férias lançadas como movimentação: {n_ferias}",
-        f"Diferenças de equipe/obra para conferir: {len(conferir)}",
         f"Atualizados pelo coordenador no sistema (planilha ignorada): {len(mantidos)}",
         f"Mobilizados no sistema que não estão no EFETIVO (mantidos): {len(fora)}",
         f"Pendências: {pend['novas']} nova(s), {pend['reabertas']} reaberta(s), {pend['resolvidas']} resolvida(s)",
     ]
     return (resumo + ["", "Novos:"] + (novos or ["nenhum"])
             + ["", "Mudanças:"] + (mudancas or ["nenhuma"])
-            + ["", "Equipe/obra diferente do sistema (não alterado — use movimentação ou transferência):"]
-            + (conferir or ["nenhuma"])
             + ["", "Mobilizados no sistema que não estão no EFETIVO:"] + (fora or ["nenhum"])
             + ["", "Mantidos como o coordenador gravou no sistema:"] + (sorted(mantidos) or ["nenhum"])
             + ["", "Pontos para conferir:"] + (list(dict.fromkeys(avisos)) or ["nenhum"]))

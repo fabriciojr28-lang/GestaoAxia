@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Campo, Carregando, Erro, Etiqueta, Modal, PorTecnico, Selecao, Vazio, useDados } from "../components/ui";
+import { Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, useDados } from "../components/ui";
+import { SeletorVisao, useVisao } from "../components/Graficos";
+import { DashAtivos } from "../components/Dashboards";
 import { useApp } from "../contexto";
 import { FormAtivo } from "./Cadastros";
 
@@ -15,13 +17,11 @@ export default function MeusAtivos() {
   const params = pode.coordenador ? undefined : { coordenador_id: coord || undefined };
   const { dados, erro, carregando, recarregar } = useDados("/ativos/meus", params, [coord]);
   const [foraDeUso, setForaDeUso] = useState(false);
+  const [visao, setVisao] = useVisao("meus-ativos", "dashboard");
   const todos = dados || [];
   const lista = foraDeUso ? todos : todos.filter((a) => a.em_uso);
   const ocultos = todos.length - todos.filter((a) => a.em_uso).length;
-  const equipe = lista.reduce((s, a) => s + a.colaboradores, 0);
-  const abertas = lista.reduce((s, a) => s + a.pendencias_abertas, 0);
-  const efetivo = lista.reduce((s, a) => s + (a.efetivo || 0), 0);
-  const semTecnico = lista.filter((a) => a.efetivo && !a.colaboradores).length;
+  const tecnicos = Object.fromEntries(todos.map((a) => [a.id, a.colaboradores]));
 
   return (
     <section className="meus-ativos">
@@ -49,27 +49,18 @@ export default function MeusAtivos() {
         : carregando && !dados ? <Carregando />
         : !lista.length ? <Vazio>Nenhum ativo vinculado a este coordenador.</Vazio> : (
           <>
-            <div className="indicadores">
-              <div className="indicador"><span className="indicador-rotulo">{foraDeUso ? "Ativos" : "Ativos em uso"}</span><span className="indicador-valor">{lista.length}</span></div>
-              <div className="indicador"><span className="indicador-rotulo">Efetivo nas obras</span><span className="indicador-valor">{efetivo.toLocaleString("pt-BR")}</span>
-                <span className="indicador-detalhe">trabalhadores, pela Matriz de ativos</span></div>
-              <div className="indicador"><span className="indicador-rotulo">Técnicos SST mobilizados</span><span className="indicador-valor">{equipe}</span>
-                {efetivo > 0 && equipe > 0 && <span className="indicador-detalhe">{Math.round(efetivo / equipe).toLocaleString("pt-BR")} trabalhadores por técnico</span>}</div>
-              {semTecnico > 0 && (
-                <div className="indicador indicador-vermelha"><span className="indicador-rotulo">Obras com efetivo e sem técnico</span>
-                  <span className="indicador-valor">{semTecnico}</span><span className="indicador-detalhe">ninguém mobilizado no sistema</span></div>
-              )}
-              <div className={`indicador${abertas ? " indicador-laranja" : ""}`}><span className="indicador-rotulo">Pendências em aberto</span><span className="indicador-valor">{abertas}</span></div>
-            </div>
+            <SeletorVisao visao={visao} aoMudar={setVisao} />
             {ocultos > 0 && (
               <label className="check check-fora-uso">
                 <input type="checkbox" checked={foraDeUso} onChange={(e) => setForaDeUso(e.target.checked)} />
                 Mostrar também {ocultos} obra(s) fora de uso (finalizadas ou desativadas)
               </label>
             )}
+            {visao === "dashboard" ? <DashAtivos ativos={lista} tecnicos={tecnicos} opcoes={opcoes} /> : (
             <div className="tabela-caixa">
+              <p className="chip-total">{lista.length} ativo(s)</p>
               <table className="tabela tabela-painel">
-                <thead><tr><th>Ativo</th><th>Local</th><th>Situação da obra</th><th>Energização prevista</th><th>Efetivo da obra</th><th>Técnicos SST</th><th>Por técnico</th><th>Pendências</th>{podeEditar && <th aria-label="Ações" />}</tr></thead>
+                <thead><tr><th>Ativo</th><th>Local</th><th>Situação da obra</th><th>Energização prevista</th><th>Efetivo da obra</th><th>Técnicos SST</th><th>Pendências</th>{podeEditar && <th aria-label="Ações" />}</tr></thead>
                 <tbody>
                   {lista.map((a) => (
                     <tr key={a.id}>
@@ -82,7 +73,6 @@ export default function MeusAtivos() {
                       <td>{fmt(a.energizacao_prevista)}</td>
                       <td>{a.efetivo ? a.efetivo.toLocaleString("pt-BR") : <span className="suave">—</span>}</td>
                       <td>{a.colaboradores}</td>
-                      <td><PorTecnico efetivo={a.efetivo} tecnicos={a.colaboradores} /></td>
                       <td>{a.pendencias_abertas
                         ? <Link to="/pendencias"><Etiqueta tipo="vermelha">{a.pendencias_abertas} em aberto</Etiqueta></Link>
                         : <span className="suave">nenhuma</span>}</td>
@@ -96,6 +86,7 @@ export default function MeusAtivos() {
                 </tbody>
               </table>
             </div>
+            )}
           </>
         )}
       <Modal titulo={editando ? `Editar ${editando.nome}` : ""} aberto={Boolean(editando)} aoFechar={() => setEditando(null)} largura={860}>

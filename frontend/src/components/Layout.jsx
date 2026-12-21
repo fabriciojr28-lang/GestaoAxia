@@ -125,12 +125,20 @@ export default function Layout() {
   const local = useLocation();
   useTabelasResponsivas(conteudo);
   useEffect(() => setMenuAberto(false), [local.pathname]);
+  // folgas/férias que começaram e esperam o coordenador confirmar se o técnico saiu (contador no menu)
+  const [aConfirmar, setAConfirmar] = useState(0);
+  useEffect(() => {
+    if (!pode.coordenador) return;
+    api("/programacao", { params: { aguardando: true } }).then((l) => setAConfirmar(l.length)).catch(() => {});
+  }, [pode.coordenador, local.pathname]);
 
   const secoes = pode.equipe
     ? [{ titulo: "Minha área", itens: [
         { para: "/movimentacoes", rotulo: "Movimentações", icone: "movimentacoes" },
         { para: "/ativos", rotulo: "Meus ativos", icone: "cadastros" },
         { para: "/colaboradores", rotulo: "Minha equipe", icone: "colaboradores" },
+        { para: "/cronograma", rotulo: "Cronograma", icone: "calendario" },
+        { para: "/folgas-ferias", rotulo: "Folga / Férias", icone: "folga", contador: aConfirmar },
         { para: "/plano-acao", rotulo: "Plano de Ação", icone: "plano" },
         { para: "/pro", rotulo: "Evidências PRO", icone: "pro" },
         { para: "/pendencias", rotulo: "Pendências", icone: "pendencias" },
@@ -144,6 +152,8 @@ export default function Layout() {
         { titulo: "Operação", itens: [
           { para: "/movimentacoes", rotulo: "Movimentações", icone: "movimentacoes" },
           { para: "/fechamento", rotulo: "Fechamento mensal", icone: "fechamento" },
+          { para: "/cronograma", rotulo: "Cronograma dos coordenadores", icone: "calendario" },
+          { para: "/folgas-ferias", rotulo: "Folga / Férias", icone: "folga" },
           { para: "/plano-acao", rotulo: "Plano de Ação", icone: "plano" },
           ...(pode.geral ? [{ para: "/acoes-incidente", rotulo: "Ações de incidentes", icone: "incidente" }] : []),
           { para: "/pro", rotulo: "Evidências PRO", icone: "pro" },
@@ -189,6 +199,7 @@ export default function Layout() {
                 <NavLink key={i.para} to={i.para} end={i.fim} className="nav-item">
                   <Icone nome={i.icone} />
                   <span>{i.rotulo}</span>
+                  {i.contador > 0 && <span className="nav-contador" title="Aguardando confirmação de saída">{i.contador}</span>}
                 </NavLink>
               ))}
             </div>

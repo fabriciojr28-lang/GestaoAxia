@@ -175,7 +175,7 @@ def gerar_fechamento(db: Session, mes: date, usuario: m.Usuario) -> dict:
     - Preenche ativo, coordenador, veículo e hospedagem do cadastro.
     - Calcula dias de folga, férias e afastamento que caem no mês.
     - Linhas já existentes mantêm o que foi editado à mão (veículo, hospedagem, observação),
-      só os dias são recalculados.
+      só os dias são recalculados (pela linha do tempo do colaborador, a mesma da medição).
     """
     mes = primeiro_dia(mes)
     ini, fim = limites_mes(mes)
@@ -198,13 +198,15 @@ def gerar_fechamento(db: Session, mes: date, usuario: m.Usuario) -> dict:
         for f in db.scalars(select(m.FechamentoMensal).where(m.FechamentoMensal.mes == mes))
     }
 
+    from .historico import medicao_colaboradores
+    medicao = medicao_colaboradores(db, list(colaboradores), ini, fim)
+
     criadas = atualizadas = 0
     for c in colaboradores:
         lista = por_colab.get(c.id, [])
-        dias = {"FOLGA": 0, "FERIAS": 0, "AFASTADO": 0}
-        for mov in lista:
-            if mov.tipo in dias:
-                dias[mov.tipo] += mov.dias_no_mes(mes.year, mes.month)
+        med = medicao.get(c.id, {})  # dias contados pela linha do tempo (folga sem data fim vai até o próximo lançamento)
+        dias = {"FOLGA": med.get("dias_folga", 0), "FERIAS": med.get("dias_ferias", 0),
+                "AFASTADO": med.get("dias_afastado", 0)}
         ultimo = lista[-1] if lista else None
 
         linha = existentes.get(c.id)

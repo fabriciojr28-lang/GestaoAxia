@@ -70,6 +70,20 @@ TIPOS_MOVIMENTACAO = {
     "DESMOBILIZADO": "Desmobilização",
     "PENDENTE": "Pendente",
 }
+# programação antecipada (cronograma do coordenador): o planejado, separado do realizado (movimentações)
+TIPOS_PROGRAMACAO = {
+    "OBRA": "Mobilizado na obra",
+    "FOLGA": "Folga",
+    "FERIAS": "Férias",
+    "TREINAMENTO": "Treinamento / curso",
+    "DESLOCAMENTO": "Deslocamento / viagem",
+    "AFASTADO": "Afastamento",
+    "OUTRO": "Outro",
+}
+TIPOS_PROGRAMACAO_FOLGA = {"FOLGA", "FERIAS"}  # aba Folga / Férias
+# no dia em que a folga/férias programada começa, o coordenador confirma se o técnico saiu mesmo
+CONFIRMACOES_PROGRAMACAO = {"": "Aguardando", "CONFIRMADA": "Saiu (confirmado)", "NAO_SAIU": "Não saiu"}
+
 TIPOS_COM_PERIODO = {"FOLGA", "FERIAS", "AFASTADO"}          # exigem data fim e contam dias
 TIPOS_COM_DESTINO = {"MOBILIZADO", "MOBILIZADO_OBRA", "TRANSFERIDO"}  # exigem ativo de destino
 
@@ -111,6 +125,8 @@ CATEGORIAS_PENDENCIA = {
     "PRO_DOCUMENTOS": "Evidências PRO",
     "PRO_APROVAR": "Documento PRO a aprovar",
     "TRANSFERENCIA": "Transferência a aprovar",
+    "FOLGA_CONFIRMAR": "Confirmar saída (folga/férias)",
+    "FOLGA_ATUALIZAR": "Atualizar folga/férias",
     "MANUAL": "Lançada manualmente",
 }
 
@@ -675,3 +691,41 @@ class DocumentoPRO(Base):
     coordenador: Mapped[Coordenador | None] = relationship()
     enviado_por: Mapped[Usuario | None] = relationship(foreign_keys=[enviado_por_id])
     avaliado_por: Mapped[Usuario | None] = relationship(foreign_keys=[avaliado_por_id])
+
+
+class Programacao(Auditoria, Base):
+    """Programação antecipada de um técnico (onde estará, folga, férias...), alimentada pelo coordenador.
+    Períodos de um mesmo técnico não se sobrepõem: programar um período substitui o que havia nesses dias."""
+
+    __tablename__ = "programacoes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    colaborador_id: Mapped[int] = mapped_column(ForeignKey("colaboradores.id", ondelete="CASCADE"), index=True)
+    coordenador_id: Mapped[int | None] = mapped_column(ForeignKey("coordenadores.id", ondelete="SET NULL"), index=True)
+    tipo: Mapped[str] = mapped_column(String(20))
+    ativo_id: Mapped[int | None] = mapped_column(ForeignKey("ativos.id", ondelete="SET NULL"))  # só em OBRA
+    data_inicio: Mapped[date] = mapped_column(Date, index=True)
+    data_fim: Mapped[date] = mapped_column(Date, index=True)
+    observacoes: Mapped[str] = mapped_column(Text, default="")
+    # folga/férias: o coordenador confirma no dia se o técnico saiu (CONFIRMADA) ou não (NAO_SAIU)
+    confirmacao: Mapped[str] = mapped_column(String(12), default="")
+    confirmacao_comentario: Mapped[str] = mapped_column(Text, default="")
+    confirmado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    confirmado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
+
+    colaborador: Mapped[Colaborador] = relationship()
+    coordenador: Mapped[Coordenador | None] = relationship()
+    ativo: Mapped[Ativo | None] = relationship()
+
+    def a_cobrar(self, hoje: date) -> str:
+        """O que falta o coordenador responder: CONFIRMAR (começou e ninguém confirmou se saiu),
+        ATUALIZAR (respondeu que não saiu e a programação ainda não foi refeita) ou "" (nada).
+        Folga/férias lançada depois de já ter começado é registro do que aconteceu: não pergunta."""
+        if self.tipo not in TIPOS_PROGRAMACAO_FOLGA or self.data_inicio > hoje:
+            return ""
+        if self.confirmacao == "NAO_SAIU":
+            return "ATUALIZAR"
+        if self.confirmacao:
+            return ""
+        lancada = self.criado_em.date() if self.criado_em else None
+        return "CONFIRMAR" if lancada is None or lancada <= self.data_inicio else ""

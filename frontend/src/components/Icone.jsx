@@ -15,6 +15,8 @@ const CAMINHOS = {
   sair: "M15 4h4v16h-4M10 17l5-5-5-5M15 12H3",
   menu: "M4 6h16M4 12h16M4 18h16",
   fechar: "M6 6l12 12M18 6L6 18",
+  calendario: "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01",
+  folga: "M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
 };
 
 export default function Icone({ nome, tamanho = 18 }) {

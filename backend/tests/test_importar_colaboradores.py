@@ -51,16 +51,16 @@ def test_efetivo_atualiza_sem_apagar_e_sem_mudar_equipe(client, admin):
     assert r.status_code == 200, r.text
     texto = "\n".join(r.json()["relatorio"])
     assert "Colaboradores novos: 1" in texto
-    assert "ANA LOPES: coordenador no sistema HELDER" in texto  # diferença só reportada
-    assert "SE OBRA QUE NAO EXISTE" in texto
+    # coordenador e obra do EFETIVO são ignorados (vêm da Gestão de Ativos)
+    assert "SE OBRA QUE NAO EXISTE" not in texto and "ANA LOPES: coordenador no sistema" not in texto
     assert "Férias lançadas como movimentação: 1" in texto
 
     a = client.get(f"/api/colaboradores/{ana['id']}", headers=admin).json()
     assert a["email_corporativo"] == "ana.lopes@bv.com"
     assert a["telefone_pessoal"] == "(71) 9999-0000"  # célula vazia não apaga
-    assert a["coordenador_id"] == helder["id"]         # equipe é controlada por transferência
+    assert a["coordenador_id"] == helder["id"] and a["ativo_atual_id"] == obra["id"]  # EFETIVO não mexe na equipe
     novo = next(c for c in client.get("/api/colaboradores", headers=admin).json() if c["nome"] == "BRUNO NOVO")
-    assert novo["coordenador_id"] == helder["id"] and novo["ativo_atual_id"] is None
+    assert novo["coordenador_id"] is None and novo["ativo_atual_id"] is None  # equipe/obra só pela Matriz
     assert len(client.get("/api/ativos", headers=admin).json()) == total_ativos  # nenhum ativo inventado
 
     # faturamento: veículo e hospedagem

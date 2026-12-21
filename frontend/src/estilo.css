@@ -603,3 +603,82 @@ button.viz-linha:hover, button.viz-linha:focus-visible { background: var(--super
 .corrigir-alvo { display: flex; flex-direction: column; gap: 4px; background: var(--amarela-fundo); border: 1px solid #fde68a;
   border-radius: var(--raio-p); padding: 10px 14px; font-size: 13px; color: var(--texto-2); }
 .link-botao { background: none; border: 0; padding: 0; color: var(--primaria); text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* Fechamento › Medição por colaborador */
+.tabela-medicao td { vertical-align: top; }
+.medicao-trajeto { width: 38%; }
+.medicao-trajeto .barra-mes { margin: 4px 0 8px; }
+.medicao-trajeto ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
+.medicao-trajeto li i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+.texto-azul { color: var(--azul); }
+
+/* =====================================================================
+   Cronograma (programação do mês) — sem rolagem lateral: na largura os dias
+   ficam numa linha só; quando não cabem, cada técnico vira um cartão com semanas.
+   ===================================================================== */
+.crono-mes { display: flex; gap: 6px; align-items: center; }
+.crono-mes input { min-width: 0; }
+.crono-cartao { container-type: inline-size; }
+.crono-cartao h3::first-letter { text-transform: uppercase; }
+.crono-dica { color: var(--primaria); font-weight: 600; text-transform: none; }
+.crono { display: flex; flex-direction: column; gap: 3px; }
+.crono-linha { display: grid; grid-template-columns: minmax(130px, 210px) minmax(0, 1fr); gap: 8px; align-items: center; }
+.crono-nome { display: flex; flex-direction: column; min-width: 0; font-size: 12px; line-height: 1.25; }
+.crono-nome strong { font-weight: 650; }
+.crono-nome small { color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crono-cabecalho .crono-nome { color: var(--suave); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+.crono-dias { display: grid; grid-template-columns: repeat(var(--dias), minmax(0, 1fr)); gap: 2px; }
+.crono-dia-cab { display: flex; flex-direction: column; align-items: center; font-size: 10px; color: var(--suave); line-height: 1.1; }
+.crono-dia-cab strong { font-size: 11px; color: var(--texto-2); }
+.crono-dia-cab.fim-de-semana strong, .crono-dia-cab.fim-de-semana span { color: var(--vermelha); }
+.crono-dia-cab.hoje strong { color: #fff; background: var(--primaria); border-radius: 6px; padding: 0 3px; }
+.crono-celula {
+  position: relative; height: 30px; min-width: 0; padding: 0; border: 1px solid transparent; border-radius: 5px;
+  display: flex; align-items: center; justify-content: center; font: inherit; font-size: 10px; font-weight: 700;
+  letter-spacing: -0.02em; overflow: hidden; cursor: pointer; color: var(--texto-2);
+}
+.crono-celula:disabled { cursor: default; }
+.crono-celula:not(:disabled):hover { outline: 2px solid var(--primaria); outline-offset: -1px; }
+.crono-vazio { background: var(--superficie-2); border-color: var(--borda); }
+.crono-vazio.fim-de-semana { background: #eef1f7; }
+.crono-celula.hoje { box-shadow: inset 0 -3px 0 var(--primaria); }
+.crono-celula.selecionada { outline: 2px solid var(--primaria); outline-offset: -1px; background: var(--primaria-fundo); color: var(--primaria-escura); }
+.crono-num { display: none; }
+.crono-verde { background: var(--verde-fundo); color: var(--verde); }
+.crono-azul { background: var(--azul-fundo); color: var(--azul); }
+.crono-roxa { background: var(--roxa-fundo); color: var(--roxa); }
+.crono-amarela { background: var(--amarela-fundo); color: var(--amarela); }
+.crono-vermelha { background: var(--vermelha-fundo); color: var(--vermelha); }
+.crono-neutra { background: var(--neutra-fundo); color: var(--neutra); }
+.crono-fora { opacity: 0.6; }
+.crono-contagem { cursor: default; background: var(--primaria-fundo); color: var(--primaria-escura); font-size: 11px; }
+.crono-contagem.crono-zero { background: var(--superficie-2); color: var(--suave); border-color: var(--borda); font-weight: 500; }
+.crono-bolinha { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.crono-legenda { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 14px; font-size: 12px; color: var(--texto-2); }
+.crono-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.crono-legenda i {
+  font-style: normal; font-size: 10px; font-weight: 700; min-width: 26px; height: 20px; padding: 0 4px; border-radius: 5px;
+  display: inline-flex; align-items: center; justify-content: center; color: #fff;
+}
+.crono-legenda i[class] { color: inherit; }
+.crono-legenda i.crono-verde { color: var(--verde); } .crono-legenda i.crono-azul { color: var(--azul); }
+.crono-legenda i.crono-roxa { color: var(--roxa); } .crono-legenda i.crono-amarela { color: var(--amarela); }
+.crono-legenda i.crono-vermelha { color: var(--vermelha); } .crono-legenda i.crono-neutra { color: var(--neutra); }
+
+@container (max-width: 860px) {
+  .crono-cabecalho { display: none; }
+  .crono { gap: 12px; }
+  .crono-linha { grid-template-columns: 1fr; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--borda); }
+  .crono-dias { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .crono-celula { height: 38px; flex-direction: column; gap: 1px; }
+  .crono-num { display: block; font-size: 9px; font-weight: 500; opacity: 0.75; }
+}
+
+/* Folga / Férias: confirmação de saída */
+.cartao-alerta { border-left: 4px solid var(--laranja-viva); background: linear-gradient(0deg, var(--superficie), var(--superficie)) padding-box; margin-bottom: 16px; }
+.cartao-alerta h3 { color: var(--laranja); margin-bottom: 4px; }
+.lista-confirmar { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.confirmar-item { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between;
+  padding: 8px 10px; border: 1px solid var(--borda); border-radius: var(--raio-p); background: var(--superficie-2); }
+.nav-contador { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--laranja-viva);
+  color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }

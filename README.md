@@ -103,13 +103,13 @@ inclui os novos e exclui os que saíram da planilha — exceto os criados/editad
 
 ### Atualizar colaboradores, veículo/hospedagem e movimentações (EFETIVO e Faturamento)
 
-Na tela **Colaboradores** (admin/editor) há dois campos de importação:
+Campos de importação (admin/editor):
 
-- **EFETIVO SST BV** — nome, CPF, matrícula, função, e-mails, telefones, cidade, admissão/demissão e
+- **EFETIVO SST BV** (tela **Colaboradores**) — nome, CPF, matrícula, função, e-mails, telefones, cidade, admissão/demissão e
   situação, além das férias programadas (colunas Férias início/fim viram movimentação). Cadastra quem é novo; célula vazia não apaga dado; quem não está na planilha é mantido.
-  Coordenador e obra só são preenchidos quando estão vazios (a equipe é controlada pelas movimentações e
-  transferências) — diferenças aparecem no relatório para conferir. Nunca cria ativo nem coordenador.
-- **Faturamento Movimentação Mensal** (também na tela **Movimentações**) — aba **FECHAMENTO MENSAL**: tipo
+  As colunas de coordenador e obra/ativo do EFETIVO são ignoradas: equipe e obra vêm da Gestão de Ativos
+  (Matriz, coluna TÉCNICO SST) e das movimentações/transferências. Nunca cria ativo nem coordenador.
+- **Faturamento Movimentação Mensal** (tela **Movimentações**) — aba **FECHAMENTO MENSAL**: tipo
   de veículo (V0–V4) e hospedagem (H0–H2), corrigidos também no fechamento dos meses abertos; aba
   **MOVIMENTAÇÃO**: histórico de obra, folga, férias, transferências, afastamentos e desmobilizações.
   Cada linha casa por colaborador + tipo + data de início: nada é duplicado, as lançadas no sistema não
@@ -128,7 +128,7 @@ python -m app.importar_colaboradores --pasta .. --gravar  # aplica
 A coluna **TÉCNICO SST** da Gestão de Ativos diz quem está em cada obra. O sistema usa essa coluna para
 preencher **ativo atual** e **coordenador** de quem está em branco (o coordenador vem do dono do ativo):
 
-- automaticamente, ao importar a Gestão de Ativos e o EFETIVO;
+- automaticamente, ao importar a Gestão de Ativos e o EFETIVO (que, sozinho, não preenche equipe nem obra);
 - na hora, pelo botão **Vincular pela Matriz de ativos** em Colaboradores;
 - pela linha de comando: `python -m app.vincular_equipe [--gravar]`.
 
@@ -159,6 +159,17 @@ linha é um período num ativo) e dos lançamentos do sistema.
 - Filtros De/Até mostram quem esteve em obra no período; a coluna "No período" e os totais por ativo contam só os
   dias dentro do filtro. Folga/férias/afastamento sobrepostos a um período na obra contam uma vez, como "fora".
 - **⬇ Exportar Excel**: abas *Períodos por ativo* (uma linha por período) e *Dias por ativo* (por colaborador).
+
+### Fechamento mensal › Medição por colaborador
+
+*Fechamento mensal › 📋 Medição por colaborador*: para cada profissional do mês, o ativo atual (cadastro),
+veículo, hospedagem e **por onde passou no mês**: cada período (ativo, mobilizado/transferido, folga, férias,
+afastado, desmobilizado) com as datas recortadas no mês, uma barra do dia 1 ao último dia, as trocas de ativo
+e os dias na obra / folga / férias / afastado (cada dia contado uma vez). Usa a mesma linha do tempo do
+histórico — e o **Gerar / atualizar do mês** passou a calcular os dias de folga/férias/afastamento por ela.
+
+O **⬇ Exportar Excel** do fechamento ganhou as abas **MEDIÇÃO DO MÊS** (uma linha por colaborador, com a
+trajetória corrida e os dias por ativo) e **PERÍODOS DO MÊS** (um período por linha, com de onde saiu).
 
 ## Administrador de lote (gestão separada)
 
@@ -263,6 +274,37 @@ Instalações e fornecedores escritos de formas diferentes são padronizados (li
 fica ligada a ele e ao coordenador. Instalações que não são ativos (ex.: LOTE 03 – Nova Era Ceará) podem
 ser atribuídas a um coordenador na lista `COORDENADOR_POR_INSTALACAO`. Cada coordenador vê no painel
 só as ocorrências das suas obras.
+
+## Cronograma e Folga / Férias (programação antecipada)
+
+O coordenador programa com antecedência o mês de cada técnico da equipe. É o **planejado**, separado das
+movimentações (o realizado): nada aqui altera movimentação, fechamento ou situação do colaborador.
+
+- **Cronograma** — uma linha por técnico e um quadradinho por dia: obra (código A1, A2… com a legenda dos
+  ativos do coordenador), folga, férias, treinamento, deslocamento, afastamento ou outro. Para programar, clique
+  no primeiro e no último dia do período na linha do técnico. Embaixo, quantos técnicos estão programados em
+  cada obra, dia a dia.
+- **Folga / Férias** — lista das folgas e férias programadas por período e técnico, com quem está fora hoje e
+  quem ainda não tem férias programadas. O que é lançado aqui aparece no Cronograma, e o contrário também.
+
+Um técnico tem um único item por dia: programar um período substitui o que havia naqueles dias e junta com o
+período vizinho igual. O coordenador programa só a própria equipe e só nas próprias obras. A equipe interna
+vê o de todos, escolhendo o coordenador, e também pode programar. Somente leitura só consulta.
+
+### Confirmação de saída (folga/férias)
+
+No dia em que uma folga ou férias programada começa, o sistema abre uma pendência **"Confirmar saída"** para o
+coordenador, perguntando se o técnico saiu mesmo. O aviso por e-mail sai pelo mesmo ciclo das pendências
+(a cada `PENDENCIAS_VERIFICAR_MINUTOS`, com lembrete a cada `EMAIL_LEMBRETE_DIAS` enquanto não for respondida).
+Dentro do sistema, o menu Folga / Férias mostra um contador, e a aba traz o quadro "Aguardando confirmação".
+
+- **Saiu** — confirma e a pendência fecha.
+- **Não saiu** — já pode informar a nova data (a programação é remarcada; se a nova data for futura, a pergunta
+  volta no novo início). Sem a nova data, a pendência vira **"Atualizar folga/férias"** e só fecha quando a
+  programação for editada com a data certa ou excluída.
+
+Folga/férias lançada depois de já ter começado (registro do que aconteceu) não gera a pergunta. A resposta não
+cria movimentação: o lançamento em Movimentações continua sendo feito como hoje.
 
 ## Coordenadores e transferências entre equipes
 

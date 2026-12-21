@@ -27,6 +27,8 @@ def opcoes(_=Depends(usuario_atual)):
         "situacoes_colaborador": m.SITUACOES_COLABORADOR,
         "tipos_movimentacao": m.TIPOS_MOVIMENTACAO,
         "tipos_com_periodo": sorted(m.TIPOS_COM_PERIODO),
+        "tipos_programacao": m.TIPOS_PROGRAMACAO,
+        "tipos_programacao_folga": sorted(m.TIPOS_PROGRAMACAO_FOLGA),
         "tipos_com_destino": sorted(m.TIPOS_COM_DESTINO),
         "status_fechamento": m.STATUS_FECHAMENTO,
         "situacoes_doc": m.SITUACOES_DOC,

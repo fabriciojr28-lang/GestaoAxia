@@ -7,6 +7,9 @@ se for o último, está em andamento (conta até hoje).
 from collections import defaultdict
 from datetime import date, timedelta
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
 from . import models as m
 
 SITUACAO = {"TRANSFERIDO": "Transferido (temporário)", "MOBILIZADO": "Mobilizado", "MOBILIZADO_OBRA": "Mobilizado",
@@ -101,3 +104,72 @@ def dias_por_ativo(itens: list[dict], hoje: date | None = None, recorte: set[int
         obra, fora = t.pop("_obra"), t.pop("_fora")
         saida.append({**t, "dias_obra": len(obra), "dias_fora": len(fora)})
     return sorted(saida, key=lambda t: -t["dias_obra"])
+
+
+# ---------------------------------------------------------------- medição do mês (fechamento)
+
+FORA = {"FOLGA": "folga", "FERIAS": "ferias", "AFASTADO": "afastado"}
+
+
+def _br(d: date) -> str:
+    return f"{d:%d/%m}"
+
+
+def medicao_mes(movs: list[m.Movimentacao], colaboradores: list[m.Colaborador], ini: date, fim: date,
+                hoje: date | None = None) -> dict[int, dict]:
+    """Por colaborador, o que aconteceu no mês [ini, fim]: cada período (ativo, situação, de, até, dias), dias na
+    obra / folga / férias / afastado (cada dia contado uma vez), dias por ativo, trocas de ativo e um texto
+    corrido da trajetória. `movs` deve ter todo o histórico das pessoas (o período pode ter começado antes)."""
+    hoje = hoje or date.today()
+    todos = periodos(movs, hoje)
+    recorte = set(range(ini.toordinal(), fim.toordinal() + 1))
+    saida = {}
+    for c in colaboradores:
+        no_mes = []
+        for p in todos.get(c.id, []):
+            if not no_intervalo(p, ini, fim):
+                continue
+            de, ate = max(p["inicio"], ini), min(p["fim"] or hoje, fim)
+            if ate < de:
+                continue
+            no_mes.append({**p, "de": de, "ate": ate, "dias_no_mes": ate.toordinal() - de.toordinal() + 1})
+        dias = {k: set() for k in ("obra", "folga", "ferias", "afastado")}
+        for p in no_mes:
+            d = _dias(p, hoje) & recorte
+            if p["tipo"] in FORA:
+                dias[FORA[p["tipo"]]] |= d
+            elif p["tipo"] in NA_OBRA:
+                dias["obra"] |= d
+        dias["obra"] -= dias["folga"] | dias["ferias"] | dias["afastado"]
+        trocas, anterior = [], None
+        for p in no_mes:
+            if p["ativo"] and p["tipo"] in NA_OBRA:
+                if anterior and p["ativo"] != anterior and p["de"] >= ini and p["inicio"] >= ini:
+                    trocas.append({"de": anterior, "para": p["ativo"], "data": p["inicio"]})
+                anterior = p["ativo"]
+        partes = []
+        for p in no_mes:
+            lugar = f"{p['ativo']}: " if p["ativo"] and p["tipo"] in NA_OBRA else ""
+            partes.append(f"{lugar}{p['situacao']} {_br(p['de'])}–{_br(p['ate'])} ({p['dias_no_mes']}d)")
+        saida[c.id] = {
+            "periodos": no_mes,
+            "dias_obra": len(dias["obra"]), "dias_folga": len(dias["folga"]),
+            "dias_ferias": len(dias["ferias"]), "dias_afastado": len(dias["afastado"]),
+            "dias_por_ativo": [t for t in dias_por_ativo(no_mes, hoje, recorte) if t["dias_obra"] or t["dias_fora"]],
+            "trocas_ativo": trocas,
+            "trajetoria": " → ".join(partes) if partes else (
+                "Sem movimentação registrada no mês"
+                + (f" (no cadastro: {c.ativo_atual.nome})" if c.ativo_atual else "")),
+        }
+    return saida
+
+
+def medicao_colaboradores(db: Session, colaboradores: list[m.Colaborador], ini: date, fim: date) -> dict[int, dict]:
+    """medicao_mes buscando o histórico inteiro dessas pessoas."""
+    ids = [c.id for c in colaboradores]
+    if not ids:
+        return {}
+    movs = db.scalars(select(m.Movimentacao).where(m.Movimentacao.colaborador_id.in_(ids)).options(
+        selectinload(m.Movimentacao.ativo), selectinload(m.Movimentacao.ativo_origem),
+        selectinload(m.Movimentacao.coordenador))).all()
+    return medicao_mes(list(movs), colaboradores, ini, fim)

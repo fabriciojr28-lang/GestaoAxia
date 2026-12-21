@@ -14,6 +14,7 @@ const COR_STATUS = { ABERTA: "laranja", RESOLVIDA: "verde", IGNORADA: "neutra" }
 const COR_CATEGORIA = {
   ATIVO_FORA_MATRIZ: "roxa", ATIVO_DATAS: "vermelha", ATIVO_SEM_CIDADE: "amarela", ATIVO_SEM_COORDENADOR: "vermelha",
   COLABORADOR_CADASTRO: "azul", PRO_DOCUMENTOS: "laranja", MANUAL: "neutra",
+  FOLGA_CONFIRMAR: "laranja", FOLGA_ATUALIZAR: "vermelha",
 };
 
 const dataHora = (iso) => (iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "");
@@ -96,6 +97,8 @@ function fonteDaPendencia(p, pode) {
   if (p.categoria === "PRO_DOCUMENTOS" || p.categoria === "PRO_APROVAR")
     return { tipo: "link", para: "/pro", texto: "Abrir Evidências PRO › Documentos" };
   if (p.categoria === "TRANSFERENCIA") return { tipo: "link", para: "/movimentacoes", texto: "Abrir Movimentações" };
+  if (p.categoria === "FOLGA_CONFIRMAR" || p.categoria === "FOLGA_ATUALIZAR")
+    return { tipo: "link", para: "/folgas-ferias", texto: "Responder em Folga / Férias" };
   return null;
 }
 

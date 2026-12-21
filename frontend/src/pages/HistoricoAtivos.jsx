@@ -5,15 +5,15 @@ import { Busca, Campo, Carregando, Erro, Etiqueta, Selecao, Vazio, avisar, useDa
 import { useApp } from "../contexto";
 import { dataBR, hojeISO, num } from "../util";
 
-const COR = {
+export const COR = {
   TRANSFERIDO: "#3b82f6", MOBILIZADO: "#16a34a", MOBILIZADO_OBRA: "#16a34a", RETORNO_FOLGA: "#16a34a",
   FOLGA: "#f59e0b", FERIAS: "#eab308", AFASTADO: "#f97316", DESMOBILIZADO: "#64748b", PENDENTE: "#94a3b8",
 };
-const ETIQUETA = {
+export const ETIQUETA = {
   TRANSFERIDO: "azul", MOBILIZADO: "verde", MOBILIZADO_OBRA: "verde", RETORNO_FOLGA: "verde",
   FOLGA: "amarela", FERIAS: "amarela", AFASTADO: "laranja", DESMOBILIZADO: "neutra", PENDENTE: "neutra",
 };
-const LEGENDA = [["TRANSFERIDO", "Transferido"], ["MOBILIZADO", "Mobilizado"], ["FOLGA", "Folga/férias"],
+export const LEGENDA = [["TRANSFERIDO", "Transferido"], ["MOBILIZADO", "Mobilizado"], ["FOLGA", "Folga/férias"],
   ["AFASTADO", "Afastado"], ["DESMOBILIZADO", "Até desmobilizar"]];
 
 const dia = (iso) => Math.floor(new Date(`${iso}T00:00:00`).getTime() / 86400000);

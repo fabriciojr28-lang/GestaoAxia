@@ -101,3 +101,29 @@ def test_historico_conta_dias_dentro_do_filtro(client, admin):
     coremas = next(p for p in h["periodos"] if p["ativo"] == "SE COREMAS")
     assert coremas["dias"] == 32 and coremas["dias_no_periodo"] == 16
     assert {t["ativo"]: t["dias_obra"] for t in h["dias_por_ativo"]} == {"SE COREMAS": 16}
+
+
+def test_medicao_do_mes_no_fechamento(client, admin):
+    _base()
+    assert client.post("/api/fechamento/gerar?mes=2026-10-01", headers=admin).status_code == 200
+    linha = client.get("/api/fechamento?mes=2026-10-01", headers=admin).json()["linhas"][0]
+    md = linha["medicao"]
+    assert linha["ativo_atual"] == "SE MOSSORO IV"
+    assert [(p["situacao"], p["ativo"], p["de"], p["ate"], p["dias_no_mes"]) for p in md["periodos"]] == [
+        ("Transferido (temporário)", "SE COREMAS", "2026-10-01", "2026-10-02", 2),
+        ("Folga", "SE MOSSORO IV", "2026-10-02", "2026-10-20", 19),
+        ("Transferido (temporário)", "SE DELMIRO GOUVEIA", "2026-10-22", "2026-10-30", 9),
+    ]
+    # dia 2 é folga (contado uma vez): obra = 1 (Coremas) + 9 (Delmiro)
+    assert (md["dias_obra"], md["dias_folga"], md["dias_ferias"]) == (10, 19, 0)
+    assert linha["dias_folga"] == 19  # a linha do fechamento usa a mesma conta
+    assert [(t["de"], t["para"], t["data"]) for t in md["trocas_ativo"]] == [
+        ("SE COREMAS", "SE DELMIRO GOUVEIA", "2026-10-22")]
+    assert "SE COREMAS: Transferido (temporário) 01/10–02/10 (2d) → Folga 02/10–20/10 (19d)" in md["trajetoria"]
+
+    r = client.get("/api/fechamento/exportar?mes=2026-10-01", headers=admin)
+    wb = load_workbook(BytesIO(r.content))
+    assert wb.sheetnames[:3] == ["FECHAMENTO MENSAL", "MEDIÇÃO DO MÊS", "PERÍODOS DO MÊS"]
+    med = [c.value for c in wb["MEDIÇÃO DO MÊS"][2]]
+    assert med[0] == "SHIRLEY SILVA" and med[2] == "SE MOSSORO IV" and med[6:10] == [10, 19, 0, 0]
+    assert wb["PERÍODOS DO MÊS"].max_row == 4

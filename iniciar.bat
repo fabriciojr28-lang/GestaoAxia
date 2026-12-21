@@ -50,6 +50,18 @@ if not exist "..\dados\gestaoaxia.db" (
 popd
 
 rem --- servidor ---
+rem porta ocupada = o sistema (ou outra copia dele) ja esta aberto: avisa em vez de falhar em silencio
+netstat -ano | findstr /r /c:"127.0.0.1:8000 .*LISTENING" /c:"0.0.0.0:8000 .*LISTENING" >nul
+if not errorlevel 1 (
+  echo.
+  echo [AVISO] A porta 8000 ja esta em uso: o GestaoAxia provavelmente ja esta aberto em outra janela.
+  echo         Para carregar uma versao nova, feche a outra janela preta do GestaoAxia e rode este arquivo de novo.
+  echo         Se nao houver outra janela, reinicie o computador ou encerre o "python.exe" no Gerenciador de Tarefas.
+  echo.
+  if not defined GESTAOAXIA_SEM_NAVEGADOR start http://localhost:8000
+  pause
+  exit /b 0
+)
 echo [4/4] Abrindo em http://localhost:8000  (feche esta janela para desligar)
 echo.
 set "FRONTEND_DIST=%~dp0frontend\dist"

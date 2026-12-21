@@ -207,11 +207,8 @@ export default function Colaboradores() {
       {pode.importar && (
         <div className="grade-2 importacoes">
           <PainelImportacao tipo="efetivo" caminho="/importacoes/efetivo" titulo="Atualizar cadastros pelo EFETIVO"
-            descricao="Planilha EFETIVO SST BV: nome, CPF, matrícula, função, e-mails, telefones, cidade, admissão/demissão, situação e férias programadas. Cadastra quem é novo; célula vazia não apaga dado. Equipe e obra só são preenchidas se estiverem vazias; quem ficar sem elas é completado pela Matriz de ativos."
+            descricao="Planilha EFETIVO SST BV: nome, CPF, matrícula, função, e-mails, telefones, cidade, admissão/demissão, situação e férias programadas. Cadastra quem é novo; célula vazia não apaga dado. Coordenador e obra/ativo não são lidos desta planilha: vêm da Gestão de Ativos (Matriz)."
             aoConcluir={() => { recarregar(); recarregarListas(); }} />
-          <PainelImportacao tipo="faturamento" caminho="/importacoes/faturamento" titulo="Atualizar pelo Faturamento"
-            descricao="Planilha Faturamento Movimentação Mensal. Aba FECHAMENTO MENSAL: veículo (V0–V4) e hospedagem (H0–H2) de cada colaborador. Aba MOVIMENTAÇÃO: histórico de obra, folga, férias, transferências e afastamentos, sem duplicar o que já existe."
-            aoConcluir={recarregar} />
         </div>
       )}
 

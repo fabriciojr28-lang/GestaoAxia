@@ -109,6 +109,26 @@ def _achados(db: Session) -> dict[str, dict]:
             f"{_br(t.data_inicio)}. Aprove ou recuse em Movimentações."
             + (f" Observação: {t.observacoes}" if t.observacoes else ""),
             t.coordenador_destino_id, colaborador_id=t.colaborador_id, ativo_id=t.ativo_id, prazo=t.data_inicio)
+
+    # folga/férias programada que começou: o coordenador confirma se o técnico saiu mesmo
+    hoje = date.today()
+    for p in db.scalars(select(m.Programacao).where(m.Programacao.tipo.in_(m.TIPOS_PROGRAMACAO_FOLGA),
+                                                    m.Programacao.data_inicio <= hoje,
+                                                    m.Programacao.confirmacao != "CONFIRMADA")):
+        cobrar = p.a_cobrar(hoje)
+        tipo = m.TIPOS_PROGRAMACAO[p.tipo].lower()
+        periodo = f"{_br(p.data_inicio)} a {_br(p.data_fim)}"
+        if cobrar == "CONFIRMAR":
+            add(f"folga-confirmar:{p.id}", "FOLGA_CONFIRMAR", f"{p.colaborador.nome} saiu de {tipo} em {_br(p.data_inicio)}?",
+                f"Estava programada {tipo} de {p.colaborador.nome} de {periodo}. Confirme se ele(a) saiu mesmo: "
+                "abra Folga / Férias e responda Saiu ou Não saiu. Se não saiu, atualize a programação com a nova data.",
+                p.coordenador_id, colaborador_id=p.colaborador_id, prazo=p.data_inicio)
+        elif cobrar == "ATUALIZAR":
+            add(f"folga-atualizar:{p.id}", "FOLGA_ATUALIZAR", f"Atualize a {tipo} de {p.colaborador.nome}",
+                f"Você informou que {p.colaborador.nome} não saiu de {tipo} programada para {periodo}. "
+                "Abra Folga / Férias e informe a nova data (Editar) ou exclua a programação."
+                + (f" Comentário: {p.confirmacao_comentario}" if p.confirmacao_comentario else ""),
+                p.coordenador_id, colaborador_id=p.colaborador_id, prazo=p.data_inicio)
     return achados
 
 

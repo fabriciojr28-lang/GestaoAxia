@@ -6,7 +6,9 @@ import { Avisos, Carregando } from "./components/ui";
 import { ProvedorApp, useApp } from "./contexto";
 import Cadastros from "./pages/Cadastros";
 import Colaboradores from "./pages/Colaboradores";
+import Cronograma from "./pages/Cronograma";
 import Fechamento from "./pages/Fechamento";
+import FolgasFerias from "./pages/FolgasFerias";
 import Login from "./pages/Login";
 import MeusAtivos from "./pages/MeusAtivos";
 import Movimentacoes from "./pages/Movimentacoes";
@@ -32,6 +34,8 @@ function Rotas() {
         <Route path="ativos" element={pode.equipe ? <MeusAtivos /> : <Navigate to="/cadastros" replace />} />
         <Route path="colaboradores" element={<Colaboradores />} />
         <Route path="pendencias" element={<Pendencias />} />
+        <Route path="folgas-ferias" element={<FolgasFerias />} />
+        <Route path="cronograma" element={<Cronograma />} />
         <Route path="fechamento" element={interno(<Fechamento />)} />
         <Route path="pro" element={<Pro />} />
         <Route path="ocorrencias" element={<Ocorrencias />} />

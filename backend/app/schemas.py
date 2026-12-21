@@ -554,3 +554,81 @@ class OcorrenciaOut(Base):
     reabilitado: str
     agente_causador: str
     envolvido: str
+
+
+# ---------------------------------------------------------------- programação (cronograma / folgas e férias)
+
+class ProgramacaoPeriodo(BaseModel):
+    colaborador_id: int
+    data_inicio: date
+    data_fim: date
+
+    @model_validator(mode="after")
+    def _periodo(self):
+        if self.data_fim < self.data_inicio:
+            raise ValueError("A data fim não pode ser anterior à data de início.")
+        if (self.data_fim - self.data_inicio).days > 366:
+            raise ValueError("Programe no máximo um ano por vez.")
+        return self
+
+
+class ProgramacaoIn(ProgramacaoPeriodo):
+    tipo: str
+    ativo_id: int | None = None
+    coordenador_id: int | None = None  # equipe interna: de qual coordenador é a programação
+    observacoes: str = ""
+
+    @field_validator("tipo")
+    @classmethod
+    def _tipo(cls, v):
+        return _opcao(v, m.TIPOS_PROGRAMACAO, "tipo", vazio_ok=False)
+
+    @model_validator(mode="after")
+    def _regras(self):
+        if self.tipo == "OBRA" and not self.ativo_id:
+            raise ValueError("Informe o ativo / obra onde o técnico estará mobilizado.")
+        if self.tipo != "OBRA":
+            self.ativo_id = None
+        self.observacoes = self.observacoes.strip()
+        return self
+
+
+class ProgramacaoOut(Base):
+    id: int
+    colaborador_id: int
+    colaborador: Ref
+    coordenador_id: int | None
+    coordenador: Ref | None = None
+    tipo: str
+    ativo_id: int | None
+    ativo: Ref | None = None
+    data_inicio: date
+    data_fim: date
+    observacoes: str
+    atualizado_em: datetime | None = None
+    atualizado_por_nome: str | None = None
+    confirmacao: str = ""
+    confirmacao_comentario: str = ""
+    confirmado_em: datetime | None = None
+    confirmado_por_nome: str | None = None
+    cobranca: str = ""  # CONFIRMAR / ATUALIZAR: o coordenador ainda precisa responder
+
+
+class ConfirmacaoIn(BaseModel):
+    """Resposta do coordenador: o técnico saiu mesmo de folga/férias no dia programado?"""
+    saiu: bool
+    comentario: str = ""
+    # não saiu: já pode informar a nova data (senão fica a pendência pedindo a atualização)
+    nova_data_inicio: date | None = None
+    nova_data_fim: date | None = None
+
+    @model_validator(mode="after")
+    def _datas(self):
+        self.comentario = self.comentario.strip()
+        if self.saiu:
+            self.nova_data_inicio = self.nova_data_fim = None
+        elif bool(self.nova_data_inicio) != bool(self.nova_data_fim):
+            raise ValueError("Informe o início e o fim da nova data.")
+        elif self.nova_data_fim and self.nova_data_fim < self.nova_data_inicio:
+            raise ValueError("A data fim não pode ser anterior à data de início.")
+        return self
