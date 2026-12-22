@@ -116,6 +116,9 @@ SITUACOES_OBRA = {
     "FINALIZADO": "Finalizado",
 }
 
+# obras que não entram no cronograma de visitas (além das fora de uso)
+SITUACOES_FORA_CRONOGRAMA = {"FINALIZADO", "A_INICIAR"}
+
 SITUACOES_TST = {"MOBILIZADO": "Mobilizado", "DESMOBILIZADO": "Desmobilizado"}
 
 TIPOS_ATIVO = {
@@ -251,6 +254,11 @@ class Ativo(Auditoria, Base):
     observacoes: Mapped[str] = mapped_column(Text, default="")
 
     coordenador: Mapped[Coordenador | None] = relationship()
+
+    @property
+    def em_andamento(self) -> bool:
+        """Obra ativa para o cronograma de visitas: em uso, nem finalizada nem a iniciar."""
+        return self.em_uso and self.situacao_obra not in SITUACOES_FORA_CRONOGRAMA
 
 
 class Contratada(Auditoria, Base):

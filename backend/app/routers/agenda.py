@@ -8,11 +8,15 @@ visita substitui o que não for visita (e junta com a visita vizinha ao mesmo at
 O login de coordenador (ou de lote) vê e informa só as próprias visitas, só nos próprios ativos (onde vai
 estar). Folga, férias, escritório e os demais tipos ficam com a equipe interna, que vê a agenda de todos e
 também pode programar; somente leitura só consulta.
+
+Só obras em andamento: ativo finalizado ou a iniciar (situação da obra, ex.: pela Matriz) ou fora de uso sai do
+cronograma de todos os perfis na hora — as visitas a ele deixam de ser listadas (ficam guardadas) e não
+aceita visita nova.
 """
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from .. import models as m
@@ -48,7 +52,10 @@ def _coordenador(db: Session, u: m.Usuario, coordenador_id: int | None) -> int:
 def listar(inicio: date | None = None, fim: date | None = None, coordenador_id: int | None = None,
            u: m.Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     """Agenda que toca o período; sem coordenador (equipe interna), a de todos."""
-    consulta = select(A).order_by(A.coordenador_id, A.data_inicio)
+    # visita a obra finalizada ou fora de uso some do cronograma (o cronograma é só do que está em andamento)
+    em_andamento = select(m.Ativo.id).where(m.Ativo.em_uso.is_(True), m.Ativo.situacao_obra.not_in(m.SITUACOES_FORA_CRONOGRAMA))
+    consulta = (select(A).where(or_(A.tipo != "VISITA", and_(A.ativo_id.is_not(None), A.ativo_id.in_(em_andamento))))
+                .order_by(A.coordenador_id, A.data_inicio))
     alvo = u.coordenador_id if u.eh_coordenador else coordenador_id
     if alvo:
         consulta = consulta.where(A.coordenador_id == alvo)
@@ -103,6 +110,8 @@ def _aplicar(db: Session, u: m.Usuario, dados: AgendaIn, existente: A | None = N
             raise HTTPException(404, "Ativo não encontrado.")
         if ativo.coordenador_id != coord_id:
             raise HTTPException(403, "A visita é só aos ativos deste coordenador.")
+        if not ativo.em_andamento:
+            raise HTTPException(422, f"{ativo.nome} não está em andamento (finalizado, a iniciar ou fora de uso): não entra no cronograma de visitas.")
     ignorar = existente.id if existente else None
     if dados.tipo == "VISITA":  # tira o que não é visita e a visita a este mesmo ativo; outras visitas ficam
         _liberar(db, coord_id, dados.data_inicio, dados.data_fim,

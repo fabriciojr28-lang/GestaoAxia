@@ -90,7 +90,7 @@ function FormAgenda({ inicial, ativos, coordenadorId, aoFechar, aoSalvar }) {
   const [form, setForm] = useState(() => ({ observacoes: "", ...inicial, ativo_id: inicial.ativo_id ? String(inicial.ativo_id) : "" }));
   const [erro, setErro] = useState("");
   const muda = (c) => (v) => setForm((f) => ({ ...f, [c]: v }));
-  const opcoesAtivo = [...ativos.values()].filter((a) => a.em_uso || String(a.id) === form.ativo_id);
+  const opcoesAtivo = [...ativos.values()];
   const executar = async (fn, msg) => {
     try {
       await fn();
@@ -245,7 +245,7 @@ function Legenda({ ativos }) {
   const { opcoes } = useApp();
   return (
     <div className="crono-legenda">
-      {ativos ? [...ativos.values()].filter((a) => a.em_uso).map((a) => (
+      {ativos ? [...ativos.values()].map((a) => (
         <span key={a.id}><i style={{ background: a.tom }}>V</i>{a.nome}</span>
       )) : <span><i style={{ background: COR_VISITA }}>V</i>Visita (2V = dois ativos no dia)</span>}
       {Object.entries(MARCAS).map(([k, m]) => (
@@ -279,15 +279,15 @@ export default function Cronograma() {
     return () => document.removeEventListener("keydown", esc);
   }, []);
 
-  const ativos = useMemo(() => marcarAtivos(equipe.dados?.ativos || []), [equipe.dados]);
+  // só obras em andamento: finalizada ou fora de uso sai do cronograma
+  const ativos = useMemo(() => marcarAtivos((equipe.dados?.ativos || []).filter((a) => a.em_andamento)), [equipe.dados]);
   const itens = agenda.dados || [];
   const mapa = useMemo(() => porDia(escolhido ? itens : [], dias), [itens, dias, escolhido]);
-  // linhas de ativo: em uso, ou com visita no mês
-  const linhasAtivo = [...ativos.values()].filter((a) => a.em_uso || itens.some((p) => p.ativo_id === a.id));
+  const linhasAtivo = [...ativos.values()];
 
   const resumo = useMemo(() => {
     const visitados = new Set(itens.filter((p) => p.tipo === "VISITA").map((p) => p.ativo_id));
-    const emUso = [...ativos.values()].filter((a) => a.em_uso);
+    const emUso = [...ativos.values()];
     const valores = [...mapa.values()];
     return {
       emUso: emUso.length,
@@ -397,10 +397,10 @@ export default function Cronograma() {
         : !escolhido && semanal ? <VisaoSemana dias={dias} hoje={hoje} itens={itens} aoEscolher={setCoord} />
         : !escolhido ? <VisaoGeral dias={dias} hoje={hoje} itens={itens} aoEscolher={setCoord} />
         : equipe.carregando && !equipe.dados ? <Carregando />
-        : !ativos.size ? <Vazio>Nenhum ativo ligado a {nomeCoord || "este coordenador"}.</Vazio> : (
+        : !ativos.size ? <Vazio>Nenhum ativo em andamento ligado a {nomeCoord || "este coordenador"}.</Vazio> : (
           <>
             <div className="indicadores">
-              <div className="indicador"><span className="indicador-rotulo">Ativos em uso</span><span className="indicador-valor">{resumo.emUso}</span></div>
+              <div className="indicador"><span className="indicador-rotulo">Ativos em andamento</span><span className="indicador-valor">{resumo.emUso}</span></div>
               <div className={`indicador${resumo.semVisita.length ? " indicador-laranja" : " indicador-verde"}`}
                 title={resumo.semVisita.map((a) => a.nome).join("\n")}>
                 <span className="indicador-rotulo">Ativos com visita no mês</span><span className="indicador-valor">{resumo.visitados}</span>
@@ -434,10 +434,10 @@ export default function Cronograma() {
                   </div>
                 </div>}
                 {linhasAtivo.map((a) => (
-                  <div key={a.id} className={`crono-linha${a.em_uso ? "" : " crono-fora"}`}>
+                  <div key={a.id} className="crono-linha">
                     <div className="crono-nome" title={a.nome}>
                       <strong><i className="crono-bolinha" style={{ background: a.tom }} />{a.nome}</strong>
-                      <small>{[a.municipio, a.uf].filter(Boolean).join(" / ") || (a.em_uso ? "" : "fora de uso")}</small>
+                      <small>{[a.municipio, a.uf].filter(Boolean).join(" / ")}</small>
                     </div>
                     <div className="crono-dias" onMouseLeave={() => setPassando(null)}>
                       {dias.map((d) => {

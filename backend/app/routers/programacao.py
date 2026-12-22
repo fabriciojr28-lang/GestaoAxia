@@ -129,7 +129,8 @@ def equipe(coordenador_id: int | None = None, u: m.Usuario = Depends(usuario_atu
         "tecnicos": [{"id": c.id, "nome": c.nome, "funcao": c.funcao, "situacao": c.situacao,
                       "ativo_atual": {"id": c.ativo_atual.id, "nome": c.ativo_atual.nome} if c.ativo_atual else None}
                      for c in tecnicos],
-        "ativos": [{"id": a.id, "nome": a.nome, "municipio": a.municipio, "uf": a.uf, "em_uso": a.em_uso}
+        "ativos": [{"id": a.id, "nome": a.nome, "municipio": a.municipio, "uf": a.uf, "em_uso": a.em_uso,
+                    "situacao_obra": a.situacao_obra, "em_andamento": a.em_andamento}
                    for a in ativos],
     }
 

@@ -52,3 +52,36 @@ def test_agenda_de_visitas(client, admin):
     assert client.delete(f"/api/agenda/{folga['id']}", headers=c).status_code == 404  # não mexe na folga
     r = client.post("/api/agenda/limpar", json={"data_inicio": "2027-01-01", "data_fim": "2027-01-31"}, headers=c)
     assert r.json()["alterados"] == 1 and _agenda(client, c) == [("FOLGA", "05", "05", None)]
+
+
+def test_ativo_finalizado_sai_do_cronograma(client, admin):
+    x = _base(client, admin)
+    c = x["coord"]
+    corpo = {"tipo": "VISITA", "ativo_id": x["gama"]["id"], "data_inicio": "2027-02-01", "data_fim": "2027-02-03"}
+    assert client.post("/api/agenda", json=corpo, headers=c).status_code == 201
+    assert client.post("/api/agenda", json={**corpo, "ativo_id": x["alfa"]["id"]}, headers=c).status_code == 201
+    gama = client.get("/api/ativos", headers=admin).json()
+    gama = next(a for a in gama if a["id"] == x["gama"]["id"])
+    r = client.put(f"/api/ativos/{gama['id']}", json={**{k: v for k, v in gama.items() if v is not None},
+                   "situacao_obra": "FINALIZADO"}, headers=admin)
+    assert r.status_code == 200, r.text
+    # some do cronograma do coordenador e da equipe interna, e não aceita visita nova
+    assert [p[3] for p in _agenda(client, c)] == ["SE ALFA"]
+    assert [p[3] for p in _agenda(client, admin)] == ["SE ALFA"]
+    eq = client.get("/api/programacao/equipe", headers=c).json()
+    assert {a["nome"]: a["em_andamento"] for a in eq["ativos"]} == {"SE ALFA": True, "SE GAMA": False}
+    r = client.post("/api/agenda", json={**corpo, "data_inicio": "2027-02-10", "data_fim": "2027-02-10"}, headers=c)
+    assert r.status_code == 422 and "não está em andamento" in r.json()["detail"]
+    # a iniciar também sai; voltando para em andamento, as visitas reaparecem
+    gama = next(a for a in client.get("/api/ativos", headers=admin).json() if a["id"] == x["gama"]["id"])
+    client.put(f"/api/ativos/{gama['id']}", json={**{k: v for k, v in gama.items() if v is not None},
+               "situacao_obra": "A_INICIAR"}, headers=admin)
+    assert [p[3] for p in _agenda(client, c)] == ["SE ALFA"]
+    client.put(f"/api/ativos/{gama['id']}", json={**{k: v for k, v in gama.items() if v is not None},
+               "situacao_obra": "EM_ANDAMENTO"}, headers=admin)
+    assert [p[3] for p in _agenda(client, c)] == ["SE ALFA", "SE GAMA"]
+    # fora de uso também sai
+    alfa = next(a for a in client.get("/api/ativos", headers=admin).json() if a["id"] == x["alfa"]["id"])
+    client.put(f"/api/ativos/{alfa['id']}", json={**{k: v for k, v in alfa.items() if v is not None}, "em_uso": False},
+               headers=admin)
+    assert [p[3] for p in _agenda(client, c)] == ["SE GAMA"]

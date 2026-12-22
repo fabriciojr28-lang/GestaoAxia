@@ -281,6 +281,9 @@ só as ocorrências das suas obras.
 
 - Uma linha por ativo do coordenador. Para programar visitas, clique no primeiro e no último dia na linha do ativo.
   Pode haver visita a mais de um ativo no mesmo dia.
+- Só obras **em andamento**: quando um ativo fica com situação "Finalizado" ou "A iniciar" (na tela ou pela Matriz)
+  ou é marcado como fora de uso, ele sai na hora do cronograma de todos os perfis. As visitas a ele deixam de aparecer (ficam
+  guardadas no banco) e ninguém consegue programar visita nova. Se a obra voltar, as visitas reaparecem.
 - A linha **Agenda**, no topo, guarda o que ocupa o dia inteiro: escritório, deslocamento, treinamento, folga,
   férias ou outro. Programar um desses substitui o que havia naqueles dias, inclusive visitas.
 - Indicadores do mês: ativos com e sem visita programada, dias com visita, folga/férias e dias sem programação.
