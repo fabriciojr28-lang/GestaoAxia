@@ -123,7 +123,8 @@ export function DashAtivos({ ativos: todos, tecnicos, opcoes, base = todos }) {
 /** Efetivo da obra x técnicos SST mobilizados, obra a obra (antes na aba "Ativos por coordenador"). */
 function EfetivoTecnicos({ lista, tecnicos }) {
   const linhas = lista.filter((a) => a.em_uso && (a.efetivo || tecnicos[a.id]))
-    .map((a) => ({ id: a.id, nome: a.nome, coordenador: a.coordenador?.nome || "", efetivo: a.efetivo || 0, tecnicos: tecnicos[a.id] || 0 }))
+    .map((a) => ({ id: a.id, nome: a.nome, coordenador: a.coordenador?.nome || "", efetivo: a.efetivo || 0, tecnicos: tecnicos[a.id] || 0,
+      energizacao_prevista: a.energizacao_prevista, finalizacao_obra: a.finalizacao_obra }))
     .sort((a, b) => b.efetivo - a.efetivo || a.nome.localeCompare(b.nome));
   return (
     <div className="cartao cartao-largo">

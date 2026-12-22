@@ -60,7 +60,7 @@ export default function MeusAtivos() {
             <div className="tabela-caixa">
               <p className="chip-total">{lista.length} ativo(s)</p>
               <table className="tabela tabela-painel">
-                <thead><tr><th>Ativo</th><th>Local</th><th>Situação da obra</th><th>Energização prevista</th><th>Efetivo da obra</th><th>Técnicos SST</th><th>Pendências</th>{podeEditar && <th aria-label="Ações" />}</tr></thead>
+                <thead><tr><th>Ativo</th><th>Local</th><th>Situação da obra</th><th>Energização prevista</th><th>Finalização da obra</th><th>Efetivo da obra</th><th>Técnicos SST</th><th>Pendências</th>{podeEditar && <th aria-label="Ações" />}</tr></thead>
                 <tbody>
                   {lista.map((a) => (
                     <tr key={a.id}>
@@ -71,6 +71,7 @@ export default function MeusAtivos() {
                       <td>{[a.municipio, a.uf].filter(Boolean).join(" / ")}</td>
                       <td>{opcoes.situacoes_obra?.[a.situacao_obra] || a.situacao_obra}</td>
                       <td>{fmt(a.energizacao_prevista)}</td>
+                      <td>{fmt(a.finalizacao_obra)}</td>
                       <td>{a.efetivo ? a.efetivo.toLocaleString("pt-BR") : <span className="suave">—</span>}</td>
                       <td>{a.colaboradores}</td>
                       <td>{a.pendencias_abertas

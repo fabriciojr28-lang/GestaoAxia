@@ -258,7 +258,8 @@ def painel(mes: date | None = None, engenharia: str | None = None, u=Depends(int
             # efetivo da obra (Matriz) x técnicos SST mobilizados nela
             "efetivo_por_ativo": sorted(
                 ({"id": a.id, "nome": a.nome, "coordenador": a.coordenador.nome if a.coordenador else "",
-                  "efetivo": a.efetivo or 0, "tecnicos": na_obra[a.id]}
+                  "efetivo": a.efetivo or 0, "tecnicos": na_obra[a.id],
+                  "energizacao_prevista": a.energizacao_prevista, "finalizacao_obra": a.finalizacao_obra}
                  for a in ativos if a.efetivo or na_obra[a.id]),
                 key=lambda x: (-x["efetivo"], x["nome"])),
         },

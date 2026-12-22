@@ -188,7 +188,7 @@ function Ativos() {
       <div className="tabela-caixa">
         <p className="chip-total">{itens.length} ativo(s)</p>
         <table className="tabela">
-          <thead><tr><th>Nº Contrato</th><th>Ativo / obra</th><th>Engenharia</th><th>Local</th><th>Situação da obra</th><th>Efetivo</th><th>Técnicos SST</th><th>Energização</th><th>Coordenador</th><th>Pendências</th><th aria-label="Ações" /></tr></thead>
+          <thead><tr><th>Nº Contrato</th><th>Ativo / obra</th><th>Engenharia</th><th>Local</th><th>Situação da obra</th><th>Efetivo</th><th>Técnicos SST</th><th>Energização</th><th>Finalização</th><th>Coordenador</th><th>Pendências</th><th aria-label="Ações" /></tr></thead>
           <tbody>
             {itens.map((a) => (
               <tr key={a.id} className={a.em_uso ? "" : "linha-inativa"}>
@@ -202,6 +202,7 @@ function Ativos() {
                 <td>{a.efetivo ? a.efetivo.toLocaleString("pt-BR") : <span className="suave">—</span>}</td>
                 <td>{a.colaboradores || <span className="suave">0</span>}</td>
                 <td className="nowrap">{a.energizacao_prevista ? dataBR(a.energizacao_prevista) : ""}</td>
+                <td className="nowrap">{a.finalizacao_obra ? dataBR(a.finalizacao_obra) : ""}</td>
                 <td>{a.coordenador?.nome || <span className="falta">—</span>}</td>
                 <td>{a.pendencias_abertas ? <Link to="/pendencias"><Etiqueta tipo="vermelha">{a.pendencias_abertas}</Etiqueta></Link> : <span className="suave">0</span>}</td>
                 <td className="nowrap acoes-linha">
