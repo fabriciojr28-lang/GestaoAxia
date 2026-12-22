@@ -161,3 +161,59 @@ def test_confirmacao_de_folga_vira_pendencia_e_fecha_com_a_resposta(client, admi
     r = client.post(f"/api/programacao/{pid}/confirmar", json={"saiu": True}, headers=c)
     assert r.json()["confirmacao"] == "CONFIRMADA" and r.json()["confirmado_por_nome"] == "Coord A"
     assert not pend("FOLGA_CONFIRMAR")
+
+
+def test_saida_confirmada_lanca_em_movimentacoes(client, admin):
+    from datetime import date, timedelta
+    from app.db import SessionLocal
+    from app import models as m
+    x = _base(client, admin)
+    c = x["coord"]
+    hoje = date.today()
+
+    def programada(tipo, ini, fim):  # lançada com antecedência, começando em `ini`
+        with SessionLocal() as db:
+            p = m.Programacao(colaborador_id=x["ana"]["id"], coordenador_id=x["a"]["id"], tipo=tipo,
+                              data_inicio=ini, data_fim=fim, observacoes="Escala", criado_em=m.agora() - timedelta(days=30))
+            db.add(p)
+            db.commit()
+            return p.id
+
+    movs = lambda: client.get("/api/movimentacoes", params={"colaborador_id": x["ana"]["id"]}, headers=admin).json()  # noqa: E731
+    pid = programada("FOLGA", hoje, hoje + timedelta(days=4))
+    r = client.post(f"/api/programacao/{pid}/confirmar", json={"saiu": True}, headers=c)
+    assert r.status_code == 200 and r.json()["movimentacao_id"] and r.json()["aviso"] == ""
+    lista = movs()
+    assert [(v["tipo"], v["data_inicio"], v["data_fim"], v["ativo_id"]) for v in lista] == [
+        ("FOLGA", hoje.isoformat(), (hoje + timedelta(days=4)).isoformat(), x["alfa"]["id"])]
+    assert "Escala" in lista[0]["observacoes"]
+    assert client.get(f"/api/colaboradores/{x['ana']['id']}", headers=admin).json()["situacao"] == "FOLGA"
+
+    # voltou antes: muda o fim na programação e a movimentação acompanha
+    r = client.put(f"/api/programacao/{pid}", json={"colaborador_id": x["ana"]["id"], "tipo": "FOLGA",
+                   "data_inicio": hoje.isoformat(), "data_fim": (hoje + timedelta(days=2)).isoformat(),
+                   "observacoes": "Escala"}, headers=c)
+    assert r.json()["confirmacao"] == "CONFIRMADA"
+    assert movs()[0]["data_fim"] == (hoje + timedelta(days=2)).isoformat() and len(movs()) == 1
+
+    # excluir a programação tira a movimentação lançada por ela
+    assert client.delete(f"/api/programacao/{pid}", headers=c).status_code == 204
+    assert movs() == []
+
+    # já lançada à mão (ou pela planilha): só liga, não duplica
+    ini = hoje - timedelta(days=1)
+    client.post("/api/movimentacoes", json={"colaborador_id": x["ana"]["id"], "tipo": "FERIAS", "ativo_id": x["alfa"]["id"],
+                                            "data_inicio": ini.isoformat(), "data_fim": (hoje + timedelta(days=10)).isoformat()},
+                headers=admin)
+    pid = programada("FERIAS", ini, hoje + timedelta(days=10))
+    r = client.post(f"/api/programacao/{pid}/confirmar", json={"saiu": True}, headers=c)
+    assert r.json()["movimentacao_id"] == movs()[0]["id"] and len(movs()) == 1
+
+    # mês já fechado: confirma, mas avisa que não lançou
+    passado = date(hoje.year - 1, hoje.month, 1)
+    client.post("/api/fechamento/fechar", params={"mes": passado.isoformat()}, headers=admin)
+    pid = programada("FOLGA", passado, passado + timedelta(days=2))
+    r = client.post(f"/api/programacao/{pid}/confirmar", json={"saiu": True}, headers=c)
+    assert r.status_code == 200 and r.json()["confirmacao"] == "CONFIRMADA"
+    assert client.get("/api/fechamento", params={"mes": passado.isoformat()}, headers=admin).json()["fechado"]
+    assert "já foi fechado" in r.json()["aviso"] and r.json()["movimentacao_id"] is None

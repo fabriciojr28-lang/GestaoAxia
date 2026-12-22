@@ -137,7 +137,7 @@ export default function Layout() {
         { para: "/movimentacoes", rotulo: "Movimentações", icone: "movimentacoes" },
         { para: "/ativos", rotulo: "Meus ativos", icone: "cadastros" },
         { para: "/colaboradores", rotulo: "Minha equipe", icone: "colaboradores" },
-        { para: "/cronograma", rotulo: "Cronograma", icone: "calendario" },
+        { para: "/cronograma", rotulo: "Cronograma de visitas", icone: "calendario" },
         { para: "/folgas-ferias", rotulo: "Folga / Férias", icone: "folga", contador: aConfirmar },
         { para: "/plano-acao", rotulo: "Plano de Ação", icone: "plano" },
         { para: "/pro", rotulo: "Evidências PRO", icone: "pro" },
@@ -152,7 +152,7 @@ export default function Layout() {
         { titulo: "Operação", itens: [
           { para: "/movimentacoes", rotulo: "Movimentações", icone: "movimentacoes" },
           { para: "/fechamento", rotulo: "Fechamento mensal", icone: "fechamento" },
-          { para: "/cronograma", rotulo: "Cronograma dos coordenadores", icone: "calendario" },
+          { para: "/cronograma", rotulo: "Cronograma de visitas", icone: "calendario" },
           { para: "/folgas-ferias", rotulo: "Folga / Férias", icone: "folga" },
           { para: "/plano-acao", rotulo: "Plano de Ação", icone: "plano" },
           ...(pode.geral ? [{ para: "/acoes-incidente", rotulo: "Ações de incidentes", icone: "incidente" }] : []),

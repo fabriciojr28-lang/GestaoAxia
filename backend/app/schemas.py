@@ -612,6 +612,8 @@ class ProgramacaoOut(Base):
     confirmado_em: datetime | None = None
     confirmado_por_nome: str | None = None
     cobranca: str = ""  # CONFIRMAR / ATUALIZAR: o coordenador ainda precisa responder
+    movimentacao_id: int | None = None  # lançada em Movimentações (fechamento mensal)
+    aviso: str = ""  # ex.: não lançou em Movimentações porque o mês já foi fechado
 
 
 class ConfirmacaoIn(BaseModel):
@@ -632,3 +634,52 @@ class ConfirmacaoIn(BaseModel):
         elif self.nova_data_fim and self.nova_data_fim < self.nova_data_inicio:
             raise ValueError("A data fim não pode ser anterior à data de início.")
         return self
+
+
+# ---------------------------------------------------------------- agenda do coordenador (cronograma de visitas)
+
+class AgendaPeriodo(BaseModel):
+    coordenador_id: int | None = None  # equipe interna escolhe; o login de coordenador usa sempre o próprio
+    data_inicio: date
+    data_fim: date
+    ativo_id: int | None = None  # em /limpar: só as visitas deste ativo
+
+    @model_validator(mode="after")
+    def _periodo(self):
+        if self.data_fim < self.data_inicio:
+            raise ValueError("A data fim não pode ser anterior à data de início.")
+        if (self.data_fim - self.data_inicio).days > 366:
+            raise ValueError("Programe no máximo um ano por vez.")
+        return self
+
+
+class AgendaIn(AgendaPeriodo):
+    tipo: str
+    observacoes: str = ""
+
+    @field_validator("tipo")
+    @classmethod
+    def _tipo(cls, v):
+        return _opcao(v, m.TIPOS_AGENDA, "tipo", vazio_ok=False)
+
+    @model_validator(mode="after")
+    def _regras(self):
+        if self.tipo == "VISITA" and not self.ativo_id:
+            raise ValueError("Informe o ativo que será visitado.")
+        if self.tipo != "VISITA":
+            self.ativo_id = None
+        self.observacoes = self.observacoes.strip()
+        return self
+
+
+class AgendaOut(Base):
+    id: int
+    coordenador_id: int
+    coordenador: Ref
+    tipo: str
+    ativo_id: int | None
+    ativo: Ref | None = None
+    data_inicio: date
+    data_fim: date
+    observacoes: str
+    atualizado_por_nome: str | None = None

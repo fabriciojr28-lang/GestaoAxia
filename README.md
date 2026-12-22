@@ -275,21 +275,25 @@ fica ligada a ele e ao coordenador. Instalações que não são ativos (ex.: LOT
 ser atribuídas a um coordenador na lista `COORDENADOR_POR_INSTALACAO`. Cada coordenador vê no painel
 só as ocorrências das suas obras.
 
-## Cronograma e Folga / Férias (programação antecipada)
+## Cronograma de visitas e Folga / Férias
 
-O coordenador programa com antecedência o mês de cada técnico da equipe. É o **planejado**, separado das
-movimentações (o realizado): nada aqui altera movimentação, fechamento ou situação do colaborador.
+**Cronograma de visitas** é a agenda do coordenador nos próprios ativos, montada na mesma grade do mês:
 
-- **Cronograma** — uma linha por técnico e um quadradinho por dia: obra (código A1, A2… com a legenda dos
-  ativos do coordenador), folga, férias, treinamento, deslocamento, afastamento ou outro. Para programar, clique
-  no primeiro e no último dia do período na linha do técnico. Embaixo, quantos técnicos estão programados em
-  cada obra, dia a dia.
-- **Folga / Férias** — lista das folgas e férias programadas por período e técnico, com quem está fora hoje e
-  quem ainda não tem férias programadas. O que é lançado aqui aparece no Cronograma, e o contrário também.
+- Uma linha por ativo do coordenador. Para programar visitas, clique no primeiro e no último dia na linha do ativo.
+  Pode haver visita a mais de um ativo no mesmo dia.
+- A linha **Agenda**, no topo, guarda o que ocupa o dia inteiro: escritório, deslocamento, treinamento, folga,
+  férias ou outro. Programar um desses substitui o que havia naqueles dias, inclusive visitas.
+- Indicadores do mês: ativos com e sem visita programada, dias com visita, folga/férias e dias sem programação.
+  Embaixo, as datas de visita de cada ativo.
+- O coordenador vê só as linhas dos próprios ativos e informa só as visitas (onde vai estar). A linha Agenda
+  (folga, férias, escritório…) é lançada pela equipe interna.
+- A equipe interna escolhe o coordenador ou vê **Todos os coordenadores**: na visão **Semana**, onde cada um vai
+  estar em cada dia, com o nome do ativo; na visão **Mês**, uma linha por coordenador. Clique no nome para abrir.
 
-Um técnico tem um único item por dia: programar um período substitui o que havia naqueles dias e junta com o
-período vizinho igual. O coordenador programa só a própria equipe e só nas próprias obras. A equipe interna
-vê o de todos, escolhendo o coordenador, e também pode programar. Somente leitura só consulta.
+**Folga / Férias** é a programação antecipada das folgas e férias dos **técnicos** de cada coordenador, que ele mesmo
+alimenta. É o planejado, separado das movimentações (o realizado): nada aqui altera movimentação, fechamento ou
+situação do colaborador. Um técnico tem um único item por dia: programar um período substitui o que havia
+naqueles dias.
 
 ### Confirmação de saída (folga/férias)
 
@@ -303,8 +307,15 @@ Dentro do sistema, o menu Folga / Férias mostra um contador, e a aba traz o qua
   volta no novo início). Sem a nova data, a pendência vira **"Atualizar folga/férias"** e só fecha quando a
   programação for editada com a data certa ou excluída.
 
-Folga/férias lançada depois de já ter começado (registro do que aconteceu) não gera a pergunta. A resposta não
-cria movimentação: o lançamento em Movimentações continua sendo feito como hoje.
+Folga/férias lançada depois de já ter começado (registro do que aconteceu) não gera a pergunta.
+
+**Lançamento automático em Movimentações:** confirmada a saída, a folga/férias é lançada em Movimentações com as
+mesmas regras do lançamento manual (ativo em que o técnico estava, situação do colaborador, origem) e passa a
+contar no fechamento mensal. Se a mesma folga já tiver sido lançada à mão ou pela planilha de Faturamento
+(mesmo colaborador, tipo e início), ela só é ligada, sem duplicar. Depois disso, mudar o fim ou a observação da
+programação atualiza a movimentação; remarcar (outro início ou tipo) ou excluir a programação tira a
+movimentação que a confirmação lançou. Em mês já fechado nada é lançado nem alterado, e a tela avisa
+(só um administrador lança).
 
 ## Coordenadores e transferências entre equipes
 

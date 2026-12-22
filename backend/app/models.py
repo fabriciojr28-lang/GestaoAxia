@@ -81,6 +81,17 @@ TIPOS_PROGRAMACAO = {
     "OUTRO": "Outro",
 }
 TIPOS_PROGRAMACAO_FOLGA = {"FOLGA", "FERIAS"}  # aba Folga / Férias
+# agenda do coordenador (Cronograma de visitas): visita aos ativos dele ou onde mais estará no dia
+TIPOS_AGENDA = {
+    "VISITA": "Visita ao ativo",
+    "ESCRITORIO": "Escritório / home office",
+    "DESLOCAMENTO": "Deslocamento / viagem",
+    "TREINAMENTO": "Treinamento / reunião",
+    "FOLGA": "Folga",
+    "FERIAS": "Férias",
+    "OUTRO": "Outro",
+}
+
 # no dia em que a folga/férias programada começa, o coordenador confirma se o técnico saiu mesmo
 CONFIRMACOES_PROGRAMACAO = {"": "Aguardando", "CONFIRMADA": "Saiu (confirmado)", "NAO_SAIU": "Não saiu"}
 
@@ -712,6 +723,8 @@ class Programacao(Auditoria, Base):
     confirmacao_comentario: Mapped[str] = mapped_column(Text, default="")
     confirmado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     confirmado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
+    # confirmada (saiu): lançada automaticamente em Movimentações, que alimentam o fechamento mensal
+    movimentacao_id: Mapped[int | None] = mapped_column(ForeignKey("movimentacoes.id", ondelete="SET NULL"))
 
     colaborador: Mapped[Colaborador] = relationship()
     coordenador: Mapped[Coordenador | None] = relationship()
@@ -729,3 +742,22 @@ class Programacao(Auditoria, Base):
             return ""
         lancada = self.criado_em.date() if self.criado_em else None
         return "CONFIRMAR" if lancada is None or lancada <= self.data_inicio else ""
+
+
+class AgendaCoordenador(Auditoria, Base):
+    """Cronograma de visitas: em que dias o coordenador visita cada um dos seus ativos e, nos outros dias, onde
+    estará (escritório, deslocamento, folga, férias...). Pode visitar mais de um ativo no mesmo dia; os demais
+    tipos ocupam o dia inteiro (programar um deles substitui o que havia nesses dias)."""
+
+    __tablename__ = "agenda_coordenadores"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    coordenador_id: Mapped[int] = mapped_column(ForeignKey("coordenadores.id", ondelete="CASCADE"), index=True)
+    tipo: Mapped[str] = mapped_column(String(20))
+    ativo_id: Mapped[int | None] = mapped_column(ForeignKey("ativos.id", ondelete="CASCADE"))  # só em VISITA
+    data_inicio: Mapped[date] = mapped_column(Date, index=True)
+    data_fim: Mapped[date] = mapped_column(Date, index=True)
+    observacoes: Mapped[str] = mapped_column(Text, default="")
+
+    coordenador: Mapped[Coordenador] = relationship()
+    ativo: Mapped[Ativo | None] = relationship()

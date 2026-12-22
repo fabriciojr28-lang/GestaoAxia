@@ -43,7 +43,11 @@ export default function FolgasFerias() {
 
   const confirmacao = (p) => (p.cobranca === "CONFIRMAR" ? <Etiqueta tipo="laranja">confirmar saída</Etiqueta>
     : p.cobranca === "ATUALIZAR" ? <Etiqueta tipo="vermelha">não saiu · atualizar</Etiqueta>
-    : p.confirmacao === "CONFIRMADA" ? <Etiqueta tipo="verde" titulo={[p.confirmado_por_nome, p.confirmacao_comentario].filter(Boolean).join(" · ")}>saiu ✓</Etiqueta>
+    : p.confirmacao === "CONFIRMADA" ? (
+      <Etiqueta tipo="verde" titulo={[p.confirmado_por_nome, p.confirmacao_comentario,
+        p.movimentacao_id ? "Lançada em Movimentações" : "Não lançada em Movimentações"].filter(Boolean).join(" · ")}>
+        {p.movimentacao_id ? "saiu ✓ · em Movimentações" : "saiu ✓"}
+      </Etiqueta>)
     : <span className="suave">—</span>);
 
   const situacao = (p) => (p.data_fim < hoje ? <Etiqueta tipo="neutra">concluída</Etiqueta>
@@ -56,7 +60,7 @@ export default function FolgasFerias() {
         <div>
           <h1>Folga / Férias</h1>
           <p className="subtitulo">
-            Programação antecipada das folgas e férias de cada técnico da equipe. O que for lançado aqui aparece também no Cronograma.
+            Programação antecipada das folgas e férias de cada técnico da equipe.
           </p>
         </div>
       </header>

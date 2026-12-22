@@ -167,10 +167,12 @@ export function ConfirmarSaida({ prog, aoFechar, aoSalvar }) {
 
   async function responder(saiu) {
     try {
-      await api(`/programacao/${prog.id}/confirmar`, { method: "POST", body: saiu ? { saiu: true } : {
+      const r = await api(`/programacao/${prog.id}/confirmar`, { method: "POST", body: saiu ? { saiu: true } : {
         saiu: false, comentario: form.comentario,
         nova_data_inicio: form.nova_data_inicio || null, nova_data_fim: form.nova_data_fim || null } });
-      avisar(saiu ? "Saída confirmada." : form.nova_data_inicio ? "Programação atualizada com a nova data." : "Registrado: não saiu. Atualize a data quando souber.");
+      if (r.aviso) avisar(r.aviso, "erro");
+      else if (r.movimentacao_id && r.confirmacao === "CONFIRMADA") avisar("Saída confirmada e lançada em Movimentações.");
+      else avisar(form.nova_data_inicio ? "Programação atualizada com a nova data." : "Registrado: não saiu. Atualize a data quando souber.");
       aoSalvar();
     } catch (err) {
       setErro(err.message);
@@ -181,6 +183,7 @@ export function ConfirmarSaida({ prog, aoFechar, aoSalvar }) {
     <Modal titulo={`${prog.colaborador.nome} saiu de ${tipo}?`} aberto aoFechar={aoFechar} largura={560}>
       <div className="form-coluna">
         <p>Estava programada <strong>{tipo}</strong> de <strong>{prog.colaborador.nome}</strong> de {dataBR(prog.data_inicio)} a {dataBR(prog.data_fim)}.</p>
+        {!naoSaiu && <p className="suave">Ao confirmar, a {tipo} é lançada automaticamente em Movimentações e entra no fechamento mensal.</p>}
         {!naoSaiu ? (
           <div className="acoes">
             <button type="button" className="botao" onClick={() => setNaoSaiu(true)}>Não saiu</button>

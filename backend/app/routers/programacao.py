@@ -11,6 +11,11 @@ Confirmação: no dia em que uma folga/férias programada começa, abre uma pend
 (com aviso por e-mail, pelo ciclo de pendências) perguntando se o técnico saiu mesmo. Ele responde aqui
 (POST /{id}/confirmar): "saiu" encerra; "não saiu" pede a nova data — já informada na resposta ou depois,
 editando a programação (até lá fica a pendência "Atualizar folga/férias").
+
+Lançamento automático: confirmada a saída, a folga/férias entra em Movimentações (mesmas regras do
+lançamento manual: situação do colaborador, origem, mês fechado) e passa a contar no fechamento mensal.
+A movimentação fica ligada à programação: mudar o fim ou a observação atualiza a movimentação; remarcar
+(outro início ou tipo) ou excluir a programação tira a movimentação lançada por ela.
 """
 from datetime import date, timedelta
 
@@ -23,7 +28,8 @@ from ..db import get_db
 from ..pendencias import atualizar_pendencias
 from ..schemas import ConfirmacaoIn, ProgramacaoIn, ProgramacaoOut, ProgramacaoPeriodo
 from ..security import pode_lancar_movimentacao, usuario_atual
-from ..servicos import na_equipe, na_equipe_sql
+from ..servicos import (aplicar_movimentacao_no_colaborador, mes_esta_fechado, na_equipe, na_equipe_sql,
+                        recalcular_origens)
 
 router = APIRouter(prefix="/api/programacao", tags=["programação"])
 UM_DIA = timedelta(days=1)
@@ -45,6 +51,54 @@ def _out(p: m.Programacao, autores: dict[int, str]) -> ProgramacaoOut:
     out.confirmado_por_nome = autores.get(p.confirmado_por_id)
     out.cobranca = p.a_cobrar(date.today())
     return out
+
+
+ORIGEM_AUTOMATICA = "Lançada pela confirmação de saída (Folga / Férias)"
+
+
+def _lancar_movimentacao(db: Session, u: m.Usuario, p: m.Programacao) -> str:
+    """Folga/férias confirmada vira (ou atualiza) a movimentação do fechamento. Devolve um aviso, se não lançou."""
+    mov = db.get(m.Movimentacao, p.movimentacao_id) if p.movimentacao_id else None
+    if mov is None:  # a mesma folga já lançada à mão ou pela planilha de Faturamento: só liga
+        mov = db.scalar(select(m.Movimentacao).where(m.Movimentacao.colaborador_id == p.colaborador_id,
+                                                     m.Movimentacao.tipo == p.tipo,
+                                                     m.Movimentacao.data_inicio == p.data_inicio))
+    if mov is None and u.perfil != "admin" and mes_esta_fechado(db, p.data_inicio):
+        return (f"O mês {p.data_inicio:%m/%Y} já foi fechado: a {m.TIPOS_PROGRAMACAO[p.tipo].lower()} não foi lançada "
+                "em Movimentações. Peça a um administrador para lançar.")
+    colab = p.colaborador
+    obs = "; ".join(x for x in (ORIGEM_AUTOMATICA, p.observacoes) if x)
+    if mov is None:
+        mov = m.Movimentacao(colaborador_id=p.colaborador_id, tipo=p.tipo, ativo_id=colab.ativo_atual_id,
+                             ativo_origem_id=colab.ativo_atual_id, observacoes=obs, criado_por_id=u.id,
+                             coordenador_id=p.coordenador_id or colab.coordenador_id,
+                             data_inicio=p.data_inicio, data_fim=p.data_fim)
+        db.add(mov)
+    elif ORIGEM_AUTOMATICA in (mov.observacoes or ""):  # só mexe na que a própria confirmação lançou
+        if mes_esta_fechado(db, mov.data_inicio) and u.perfil != "admin":
+            p.movimentacao_id = mov.id
+            return ""
+        mov.data_fim, mov.observacoes = p.data_fim, obs
+    mov.atualizado_por_id = u.id
+    db.flush()
+    p.movimentacao_id = mov.id
+    recalcular_origens(db, [p.colaborador_id])
+    db.refresh(mov)
+    aplicar_movimentacao_no_colaborador(db, mov)
+    return ""
+
+
+def _desfazer_movimentacao(db: Session, u: m.Usuario, p: m.Programacao):
+    """Tira a movimentação que a confirmação lançou (programação remarcada ou excluída), se o mês estiver aberto."""
+    mov = db.get(m.Movimentacao, p.movimentacao_id) if p.movimentacao_id else None
+    p.movimentacao_id = None
+    if mov is None or ORIGEM_AUTOMATICA not in (mov.observacoes or ""):
+        return
+    if u.perfil != "admin" and mes_esta_fechado(db, mov.data_inicio):
+        return
+    db.delete(mov)
+    db.flush()
+    recalcular_origens(db, [p.colaborador_id])
 
 
 def _gravar(db: Session):
@@ -180,8 +234,10 @@ def _aplicar(db: Session, u: m.Usuario, dados: ProgramacaoIn, existente: m.Progr
         coord_id = dados.coordenador_id or (ativo.coordenador_id if ativo else None) or colab.coordenador_id
     _liberar(db, colab.id, dados.data_inicio, dados.data_fim, ignorar=existente.id if existente else None)
     p = existente or m.Programacao(criado_por_id=u.id)
-    if existente and (existente.data_inicio != dados.data_inicio or existente.tipo != dados.tipo):
+    remarcada = existente is not None and (existente.data_inicio != dados.data_inicio or existente.tipo != dados.tipo)
+    if remarcada:
         # nova data (ex.: remarcada porque não saiu): no novo início pergunta de novo
+        _desfazer_movimentacao(db, u, p)
         p.confirmacao, p.confirmado_em, p.confirmado_por_id = "", None, None
         if existente.data_inicio > date.today() or dados.data_inicio > date.today():
             p.criado_em = m.agora()  # remarcada com antecedência: vale como lançada agora
@@ -192,6 +248,8 @@ def _aplicar(db: Session, u: m.Usuario, dados: ProgramacaoIn, existente: m.Progr
         db.add(p)
     db.flush()
     _juntar_vizinhos(db, p)
+    if p.confirmacao == "CONFIRMADA" and p.movimentacao_id:  # fim/observação mudou: acompanha a movimentação
+        _lancar_movimentacao(db, u, p)
     _gravar(db)
     db.refresh(p)
     return p
@@ -217,6 +275,7 @@ def excluir(prog_id: int, u: m.Usuario = Depends(pode_lancar_movimentacao), db: 
     p = db.get(m.Programacao, prog_id)
     if p is None or not _pode_mexer(db, u, p):
         raise HTTPException(404, "Programação não encontrada.")
+    _desfazer_movimentacao(db, u, p)
     db.delete(p)
     _gravar(db)
 
@@ -235,9 +294,12 @@ def confirmar(prog_id: int, dados: ConfirmacaoIn, u: m.Usuario = Depends(pode_la
     if dados.saiu or not dados.nova_data_inicio:
         p.confirmacao = "CONFIRMADA" if dados.saiu else "NAO_SAIU"
         p.confirmacao_comentario, p.confirmado_em, p.confirmado_por_id = dados.comentario, m.agora(), u.id
+        aviso = _lancar_movimentacao(db, u, p) if dados.saiu else ""
         _gravar(db)
         db.refresh(p)
-        return _out(p, _autores(db))
+        out = _out(p, _autores(db))
+        out.aviso = aviso
+        return out
     # não saiu e já informou a nova data: remarca (a confirmação volta a valer no novo início)
     comentario = f"Não saiu em {p.data_inicio:%d/%m/%Y}" + (f": {dados.comentario}" if dados.comentario else "")
     observacoes = "; ".join(x for x in (p.observacoes, comentario) if x)
@@ -247,8 +309,12 @@ def confirmar(prog_id: int, dados: ConfirmacaoIn, u: m.Usuario = Depends(pode_la
     if p.data_inicio <= date.today():  # a nova data já começou: é o dia em que ele saiu de fato
         p.confirmacao, p.confirmado_em, p.confirmado_por_id = "CONFIRMADA", m.agora(), u.id
         p.confirmacao_comentario = comentario
+        aviso = _lancar_movimentacao(db, u, p)
         _gravar(db)
         db.refresh(p)
+        out = _out(p, _autores(db))
+        out.aviso = aviso
+        return out
     return _out(p, _autores(db))
 
 

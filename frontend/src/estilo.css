@@ -682,3 +682,16 @@ button.viz-linha:hover, button.viz-linha:focus-visible { background: var(--super
   padding: 8px 10px; border: 1px solid var(--borda); border-radius: var(--raio-p); background: var(--superficie-2); }
 .nav-contador { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--laranja-viva);
   color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+
+/* Cronograma de visitas */
+.crono-nome-botao { background: none; border: 0; padding: 0; text-align: left; font: inherit; cursor: pointer; color: inherit; }
+.crono-nome-botao:hover strong { color: var(--primaria); text-decoration: underline; }
+.crono-linha-agenda { padding-bottom: 4px; margin-bottom: 2px; border-bottom: 1px dashed var(--borda-forte); }
+.crono-indisponivel { background: repeating-linear-gradient(135deg, var(--neutra-fundo) 0 4px, #e7ebf2 4px 8px); color: var(--suave); font-weight: 500; }
+.crono-com-visita { background: var(--primaria-fundo); color: var(--primaria-escura); }
+.crono-semana-rotulo { font-weight: 600; white-space: nowrap; padding: 0 4px; }
+.tabela-semana td, .tabela-semana th { vertical-align: top; }
+.tabela-semana th.hoje, .tabela-semana td.hoje { background: var(--primaria-fundo); }
+.semana-visita { display: block; margin: 2px 0; padding: 3px 7px; border-radius: 6px; background: var(--primaria); color: #fff;
+  font-size: 12px; font-weight: 600; line-height: 1.25; }
+.semana-outro { display: inline-block; padding: 3px 7px; border-radius: 6px; font-size: 12px; font-weight: 600; }
