@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Carregando, Erro, Etiqueta, PorTecnico, useDados } from "../components/ui";
+import { Carregando, Erro, Etiqueta, useDados } from "../components/ui";
 import { Celula, EfetivoPorAtivo } from "../components/Graficos";
 import { dataBR, mesAtualISO, mesBR, num, pct } from "../util";
 import { useApp } from "../contexto";
@@ -83,7 +83,6 @@ function ComparativoEngenharia({ linhas, ativo, aoEscolher }) {
     ["Ativos em uso", (l) => num(l.ativos)],
     ["Efetivo nas obras", (l) => num(l.efetivo_obras)],
     ["Técnicos SST nas obras", (l) => num(l.tecnicos)],
-    ["Trabalhadores por técnico", (l) => <PorTecnico efetivo={l.efetivo_obras} tecnicos={l.tecnicos} />],
     ["Pendências abertas", (l) => num(l.pendencias_abertas)],
     ["PRO completos", (l) => (l.pro_registros ? `${num(l.pro_completos)} de ${num(l.pro_registros)} (${pct(l.pro_completos / l.pro_registros)})` : "—")],
     ["Planos de ação abertos", (l) => (l.planos_abertos

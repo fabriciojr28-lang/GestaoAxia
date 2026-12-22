@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { num } from "../util";
-import { PorTecnico } from "./ui";
 import { useApp } from "../contexto";
 
 /** Gráficos e indicadores compartilhados pelos dashboards (uma série, uma cor, valores escritos). */
@@ -107,7 +106,7 @@ export function EfetivoPorAtivo({ linhas }) {
   return (
     <>
       <table className="tabela tabela-compacta tabela-efetivo">
-        <thead><tr><th>Ativo</th><th>Coordenador</th><th>Efetivo da obra</th><th>Técnicos SST</th><th>Trabalhadores por técnico</th></tr></thead>
+        <thead><tr><th>Ativo</th><th>Coordenador</th><th>Efetivo da obra</th><th>Técnicos SST</th></tr></thead>
         <tbody>
           {visiveis.map((l) => (
             <tr key={l.id}>
@@ -115,7 +114,6 @@ export function EfetivoPorAtivo({ linhas }) {
               <td className="suave">{l.coordenador || "sem coordenador"}</td>
               <td><Celula valor={l.efetivo} max={max} /></td>
               <td>{num(l.tecnicos)}</td>
-              <td><PorTecnico efetivo={l.efetivo} tecnicos={l.tecnicos} /></td>
             </tr>
           ))}
         </tbody>

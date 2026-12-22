@@ -4,7 +4,6 @@
  */
 import { hojeISO, num, pct } from "../util";
 import { CartaoBarras, EfetivoPorAtivo, Indicador, PorEngenharia, contar } from "./Graficos";
-import { PorTecnico } from "./ui";
 
 const ROTULO = (dic) => (k) => (k ? dic?.[k] || k : "");
 const somaPor = (lista, chave, valor, limite = 10) => {
@@ -88,8 +87,7 @@ export function DashAtivos({ ativos: todos, tecnicos, opcoes, base = todos }) {
       <div className="indicadores indicadores-6">
         <Indicador rotulo="Ativos em uso" valor={num(lista.length)} detalhe={`${num(todos.length - lista.length)} fora de uso`} />
         <Indicador rotulo="Efetivo nas obras" valor={num(efetivo)} detalhe={`${num(lista.filter((a) => !a.efetivo).length)} sem efetivo informado`} />
-        <Indicador rotulo="Técnicos SST mobilizados" valor={num(tec)}
-          detalhe={tec && efetivo ? `${num(Math.round(efetivo / tec))} trabalhadores por técnico` : null} />
+        <Indicador rotulo="Técnicos SST mobilizados" valor={num(tec)} />
         <Indicador rotulo="Obras com efetivo e sem técnico" valor={num(semTecnico.length)} destaque={semTecnico.length ? "vermelha" : "verde"} />
         <Indicador rotulo="Energizações em 90 dias" valor={num(lista.filter((a) => a.energizacao_prevista && a.energizacao_prevista >= hoje && a.energizacao_prevista <= ate90).length)} />
         <Indicador rotulo="Sem coordenador" valor={num(lista.filter((a) => !a.coordenador_id).length)}
@@ -99,8 +97,6 @@ export function DashAtivos({ ativos: todos, tecnicos, opcoes, base = todos }) {
         { rotulo: "Ativos em uso", valor: (l) => num(l.length) },
         { rotulo: "Efetivo nas obras", valor: (l) => num(l.reduce((s, a) => s + (a.efetivo || 0), 0)) },
         { rotulo: "Técnicos SST", valor: (l) => num(l.reduce((s, a) => s + (tecnicos[a.id] || 0), 0)) },
-        { rotulo: "Trabalhadores por técnico", valor: (l) => <PorTecnico efetivo={l.reduce((s, a) => s + (a.efetivo || 0), 0)}
-          tecnicos={l.reduce((s, a) => s + (tecnicos[a.id] || 0), 0)} /> },
         { rotulo: "Obras com efetivo e sem técnico", valor: (l) => num(l.filter((a) => a.efetivo && !tecnicos[a.id]).length) },
         { rotulo: "Pendências abertas", valor: (l) => num(l.reduce((s, a) => s + (a.pendencias_abertas || 0), 0)) },
       ]} />

@@ -180,9 +180,3 @@ export function limparVazios(obj, campos) {
   return copia;
 }
 
-/** Trabalhadores da obra por técnico SST mobilizado; obra com efetivo e sem técnico ganha alerta com texto. */
-export function PorTecnico({ efetivo, tecnicos }) {
-  if (!efetivo) return <span className="suave">efetivo não informado</span>;
-  if (!tecnicos) return <Etiqueta tipo="vermelha" titulo="Obra com efetivo e nenhum técnico SST mobilizado no sistema">⚠ sem técnico</Etiqueta>;
-  return <span className="celula-valor">{Math.round(efetivo / tecnicos).toLocaleString("pt-BR")} por técnico</span>;
-}
