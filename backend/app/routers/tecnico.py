@@ -4,10 +4,10 @@ A obra do técnico é sempre o "ativo atual" do cadastro dele, o mesmo que as mo
 atualizam e que conta como técnico SST do ativo na planilha de ativos. Não há vínculo separado para manter:
 mudou a obra do técnico, muda o que ele enxerga.
 """
-from datetime import date, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import models as m
@@ -66,22 +66,29 @@ def minha_obra(u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(ge
             "criticidade": m.CRITICIDADES_PLANO.get(p.criticidade, ""),
             "data_prazo": p.data_prazo, "data_finalizado": p.data_finalizado, "status": p.status,
             "status_rotulo": m.STATUS_PLANO.get(p.status, p.status),
-            "andamento": p.andamento,
+            "andamento": p.andamento, "origem": p.origem, "verificador": p.verificador,
+            "responsaveis_copia": p.responsaveis_copia,
             "fora_do_prazo": p.status != "CONCLUIDO" and bool(p.data_prazo) and p.data_prazo < hoje,
+            "dias_atraso": (hoje - p.data_prazo).days if p.status != "CONCLUIDO" and p.data_prazo and p.data_prazo < hoje else 0,
+            "atualizado_em": p.status_editado_em,
         } for p in planos],
         "visitas": [{"data_inicio": v.data_inicio, "data_fim": v.data_fim, "observacoes": v.observacoes} for v in visitas],
         "pendencias": [{
             "id": p.id, "titulo": p.titulo, "descricao": p.descricao,
             "categoria": m.CATEGORIAS_PENDENCIA.get(p.categoria, p.categoria), "prazo": p.prazo,
             "aberta_em": p.aberta_em, "vencida": bool(p.prazo and p.prazo < hoje),
+            "colaborador": p.colaborador.nome if p.colaborador else "",
         } for p in db.scalars(select(m.Pendencia).where(m.Pendencia.ativo_id == a.id, m.Pendencia.status == "ABERTA")
                               .order_by(m.Pendencia.prazo.is_(None), m.Pendencia.prazo, m.Pendencia.aberta_em))],
+        "pendencias_resolvidas_90d": db.scalar(select(func.count()).select_from(m.Pendencia).where(
+            m.Pendencia.ativo_id == a.id, m.Pendencia.status != "ABERTA",
+            m.Pendencia.resolvida_em >= datetime.now(timezone.utc) - timedelta(days=90))) or 0,
         "pro": [{
             "id": r.id, "data": r.data, "atividade": r.atividade, "contratada": r.contratada.nome if r.contratada else "",
             "documentos": {campo: getattr(r, campo) for campo in m.DOCUMENTOS_PRO},
             "status_documental": r.status_documental, "documentos_em_aberto": r.documentos_em_aberto,
             "prazo": r.prazo, "prazo_vencido": r.prazo_vencido, "proxima_acao": r.proxima_acao,
-            "responsavel_acao": r.responsavel_acao,
+            "responsavel_acao": r.responsavel_acao, "aderencia": r.aderencia, "observacao": r.observacao,
         } for r in db.scalars(select(m.RegistroPRO).where(m.RegistroPRO.ativo_id == a.id)
                               .order_by(m.RegistroPRO.data.desc()).limit(200))],
     }

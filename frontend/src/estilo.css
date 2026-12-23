@@ -726,3 +726,87 @@ button.viz-linha:hover, button.viz-linha:focus-visible { background: var(--super
 .grade-sem-topo { margin-top: 0; }
 .indicadores-obra { margin-bottom: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); }
 .abas-obra { margin-bottom: 16px; }
+
+/* =====================================================================
+   Minha obra (perfil técnico): cabeçalho da obra, abas e resumos
+   ===================================================================== */
+.obra-cabecalho {
+  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px 28px; align-items: center;
+  margin-bottom: 18px; padding: 20px 22px; border-radius: var(--raio); background: var(--superficie);
+  border: 1px solid var(--borda); box-shadow: var(--sombra); position: relative; overflow: hidden;
+}
+.obra-cabecalho::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--gradiente); }
+.obra-titulo h1 { margin-bottom: 6px; }
+.obra-titulo .subtitulo { margin: 0; }
+.obra-sobre { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--primaria); }
+.obra-tempo { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.obra-trilho { position: relative; height: 10px; border-radius: 99px; background: var(--neutra-fundo); margin: 6px 6px 0; }
+.obra-avanco { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--gradiente); }
+.obra-marco { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%; background: var(--superficie);
+  border: 3px solid var(--primaria); transform: translate(-50%, -50%); }
+.obra-hoje { position: absolute; top: -5px; bottom: -5px; width: 3px; border-radius: 3px; background: var(--texto); transform: translateX(-50%); }
+.obra-marcos { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.obra-marcos > div { display: flex; flex-direction: column; gap: 1px; }
+.obra-marcos > div:last-child:not(:first-child) { text-align: right; }
+.obra-destaque { margin: 0; font-size: 13px; font-weight: 600; color: var(--primaria-escura); }
+.obra-sem-datas { margin: 0; }
+
+.obra-abas { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 18px; border-bottom: 1px solid var(--borda-forte); }
+.obra-abas button {
+  display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; margin-bottom: -1px; border: 0;
+  border-bottom: 3px solid transparent; background: none; font: inherit; font-weight: 600; color: var(--suave); cursor: pointer;
+}
+.obra-abas button:hover { color: var(--texto); }
+.obra-abas button.ativa { color: var(--primaria); border-bottom-color: var(--primaria); }
+.obra-abas-n { min-width: 22px; padding: 1px 7px; border-radius: 99px; background: var(--neutra-fundo); color: var(--neutra); font-size: 11.5px; text-align: center; }
+.obra-abas button.ativa .obra-abas-n { background: var(--primaria-fundo); color: var(--primaria); }
+
+.obra-resumos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 14px; }
+.obra-resumo {
+  --cor: var(--primaria); position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0;
+  padding: 16px 18px; border-radius: var(--raio); border: 1px solid var(--borda); border-left: 4px solid var(--cor);
+  background: var(--superficie); box-shadow: var(--sombra); font: inherit; text-align: left; color: inherit;
+}
+button.obra-resumo { cursor: pointer; transition: transform .12s, box-shadow .12s; }
+button.obra-resumo:hover { transform: translateY(-1px); box-shadow: var(--sombra-forte); }
+.obra-resumo-verde { --cor: var(--verde-viva); }
+.obra-resumo-laranja { --cor: var(--laranja-viva); }
+.obra-resumo-vermelha { --cor: var(--vermelha-viva); }
+.obra-resumo-valor { font-size: 30px; font-weight: 750; letter-spacing: -.02em; color: var(--texto); line-height: 1.1; }
+.obra-resumo-ir { margin-top: 4px; font-size: 12.5px; font-weight: 650; color: var(--primaria); }
+.obra-resumo-efetivo .botao { margin-top: 6px; }
+
+.obra-contatos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.obra-contatos li { display: flex; flex-direction: column; gap: 2px; }
+.obra-barra-ferramentas { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px; }
+.obra-barra-ferramentas .seletor-visao { margin-bottom: 12px; }
+.pro-docs { list-style: none; margin: 0 0 10px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 6px 14px; }
+.pro-docs li { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+
+@media (max-width: 760px) {
+  .obra-cabecalho { grid-template-columns: 1fr; padding: 18px 16px; }
+  .obra-abas { flex-wrap: nowrap; overflow: hidden; gap: 0; }
+  .obra-abas button { flex: 1 1 auto; justify-content: center; padding: 10px 6px; font-size: 12.5px; flex-direction: column; gap: 2px; }
+}
+@media (max-width: 520px) {
+  .obra-abas { flex-wrap: wrap; border-bottom: 0; gap: 6px; }
+  .obra-abas button { flex: 1 1 30%; border: 1px solid var(--borda); border-radius: 10px; margin: 0; flex-direction: row; }
+  .obra-abas button.ativa { border-color: var(--primaria); background: var(--primaria-fundo); }
+}
+.minha-obra .indicadores-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 1180px) { .minha-obra .indicadores-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .minha-obra .indicadores-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.obra-abas-n { flex: none; white-space: nowrap; }
+.obra-abas button { white-space: nowrap; }
+@media (max-width: 520px) {
+  .obra-abas button { white-space: normal; font-size: 12px; padding: 8px 6px; }
+  .obra-resumos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .obra-resumo { padding: 12px 14px; }
+
+  .obra-resumo-valor { font-size: 24px; }
+  .minha-obra .ficha { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.tabela-cartoes tr.linha-detalhe { display: block; }
+.tabela-cartoes tr.linha-detalhe > td { display: block; }
+.tabela-cartoes tr.linha-detalhe > td::before { display: none; }
+.minha-obra td.forte .pequeno { font-weight: 400; }
