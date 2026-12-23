@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { PainelImportacao } from "../components/Importar";
 import {
-  Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados,
+  Busca, Campo, CampoSenha, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, limparVazios, useDados,
 } from "../components/ui";
 import { useApp } from "../contexto";
 import { SeletorVisao, useVisao } from "../components/Graficos";
@@ -166,19 +166,22 @@ function FormAcesso({ colaborador, acesso, aoFechar, aoSalvar }) {
   }
 
   return (
-    <form onSubmit={salvar} className="form-coluna">
+    <form onSubmit={salvar} className="form-coluna" autoComplete="off">
       <p className="suave">
         Com o login, o técnico vê só a obra em que está mobilizado: informações gerais do ativo, técnicos SST da obra,
-        planos de ação e as suas visitas programadas. A obra acompanha o cadastro dele: ao registrar a mobilização ou mudar
+        planos de ação e as próximas visitas do coordenador. A obra acompanha o cadastro dele: ao registrar a mobilização ou mudar
         o ativo em Movimentações ou aqui na equipe, o acesso muda junto, e a planilha de ativos já conta o técnico na obra nova.
       </p>
       <p><span className="forte">{colaborador.nome}</span>{colaborador.ativo_atual
         ? <span className="suave"> · obra atual: {colaborador.ativo_atual.nome}</span>
         : <span className="suave"> · sem obra no cadastro (vai ver a mensagem de que não está vinculado)</span>}</p>
-      <Campo rotulo="E-mail (login)"><input type="email" value={email} required onChange={(e) => setEmail(e.target.value)} /></Campo>
-      <Campo rotulo={acesso ? "Nova senha" : "Senha inicial"} dica={acesso ? "Deixe em branco para manter a atual. Se trocar, é provisória: o técnico cria a dele no próximo acesso" : "Mínimo de 8 caracteres. É provisória: o técnico cria a dele no primeiro acesso"}>
-        <input type="text" value={senha} minLength={8} required={!acesso} autoComplete="new-password" onChange={(e) => setSenha(e.target.value)} />
+      <Campo rotulo="E-mail do técnico (login)">
+        <input type="email" name="email-do-tecnico" autoComplete="off" value={email} required onChange={(e) => setEmail(e.target.value)} />
       </Campo>
+      <CampoSenha rotulo={acesso ? "Nova senha provisória (opcional)" : "Senha provisória"} nome="senha-do-tecnico" visivelInicial
+        valor={senha} aoMudar={setSenha} obrigatorio={!acesso}
+        dica={acesso ? "Deixe em branco para manter a senha atual. Se preencher, o técnico cria a dele no próximo acesso."
+          : "Mínimo de 8 caracteres. Envie para o técnico: no primeiro acesso ele cria a própria senha."} />
       <Erro>{erro}</Erro>
       <div className="acoes">
         {acesso?.liberado && <button type="button" className="botao botao-perigo" onClick={bloquear}>Bloquear acesso</button>}

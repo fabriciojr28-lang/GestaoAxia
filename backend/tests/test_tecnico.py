@@ -108,8 +108,11 @@ def test_logins_em_lote_com_senha_padrao(client, admin):
     assert client.get("/api/auth/eu", headers=t).json()["trocar_senha"] is True
     assert client.post("/api/auth/senha", json={"senha_atual": "padrao-2027", "senha_nova": "padrao-2027"},
                        headers=t).status_code == 400                                   # tem de ser outra
-    assert client.post("/api/auth/senha", json={"senha_atual": "padrao-2027", "senha_nova": "minha-senha-1"},
-                       headers=t).status_code == 204
+    r = client.post("/api/auth/senha", json={"senha_atual": "padrao-2027", "senha_nova": "minha-senha-1"}, headers=t)
+    assert r.status_code == 200
+    assert client.get("/api/minha-obra", headers=t).status_code == 401                # token antigo deixa de valer
+    novo_token = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    assert client.get("/api/minha-obra", headers=novo_token).status_code == 200       # segue logado com o novo
     t = entrar(client, "joao@empresa.com", "minha-senha-1")
     assert client.get("/api/auth/eu", headers=t).json()["trocar_senha"] is False
     r = client.post("/api/acessos-tecnicos/em-lote", json={**corpo, "simular": False}, headers=admin).json()

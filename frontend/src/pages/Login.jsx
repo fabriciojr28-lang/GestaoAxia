@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CampoSenha } from "../components/ui";
 import { useApp } from "../contexto";
 
 export default function Login() {
@@ -36,11 +37,7 @@ export default function Login() {
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus
             autoComplete="username" />
         </label>
-        <label className="campo">
-          <span className="campo-rotulo">Senha</span>
-          <input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} required
-            autoComplete="current-password" />
-        </label>
+        <CampoSenha rotulo="Senha" valor={senha} aoMudar={setSenha} nova={false} minimo={0} nome="password" />
         {erro && <div className="erro-bloco">{erro}</div>}
         <button className="botao botao-primario botao-bloco" disabled={enviando}>
           {enviando ? "Entrando…" : "Entrar"}

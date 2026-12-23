@@ -708,3 +708,15 @@ button.viz-linha:hover, button.viz-linha:focus-visible { background: var(--super
 .lote-previa { display: grid; gap: 8px; }
 .lote-lista summary { cursor: pointer; font-size: 13.5px; }
 .lote-lista ul { margin: 6px 0 0; padding-left: 20px; max-height: 220px; overflow-y: auto; font-size: 13px; color: var(--texto-2); }
+
+/* Campo de senha com mostrar/ocultar e requisitos */
+.campo-senha { position: relative; display: block; }
+.campo-senha input { padding-right: 42px; }
+.campo-senha-olho { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); display: grid; place-items: center;
+  width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--suave); cursor: pointer; }
+.campo-senha-olho:hover, .campo-senha-olho:focus-visible { background: var(--superficie-2); color: var(--texto); outline: none; }
+.requisitos { list-style: none; margin: -4px 0 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; color: var(--suave); }
+.requisitos li.falta { color: var(--vermelha); }
+.requisitos li { display: flex; align-items: center; gap: 6px; }
+.requisitos li.ok { color: var(--verde, #15803d); }
+.form-senha { gap: 14px; }

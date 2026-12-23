@@ -29,7 +29,7 @@ def eu(usuario: m.Usuario = Depends(usuario_atual)):
     return usuario
 
 
-@router.post("/auth/senha", status_code=204)
+@router.post("/auth/senha", response_model=Token)
 def trocar_senha(dados: TrocarSenhaIn, usuario: m.Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     if not conferir_senha(dados.senha_atual, usuario.senha_hash):
         raise HTTPException(400, "Senha atual incorreta.")
@@ -38,6 +38,8 @@ def trocar_senha(dados: TrocarSenhaIn, usuario: m.Usuario = Depends(usuario_atua
     usuario.senha_hash = gerar_hash(dados.senha_nova)
     usuario.trocar_senha = False
     db.commit()
+    # a troca invalida os tokens antigos (inclusive o desta sessão): devolve um novo para seguir logado
+    return Token(access_token=criar_token(usuario), usuario=UsuarioOut.model_validate(usuario))
 
 
 # ---------------------------------------------------------------- gestão de usuários (admin)

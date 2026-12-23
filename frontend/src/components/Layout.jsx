@@ -1,49 +1,74 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { api } from "../api";
+import { api, token } from "../api";
 import { useApp } from "../contexto";
 import Icone from "./Icone";
-import { Campo, Modal, avisar } from "./ui";
+import { CampoSenha, Modal, Requisitos, avisar } from "./ui";
+
+const primeiroNome = (nome = "") => {
+  const p = nome.trim().split(/\s+/)[0] || "";
+  return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
+};
+
+const SENHA_VAZIA = { senha_atual: "", senha_nova: "", confirmar: "" };
 
 function TrocarSenha({ aberto, aoFechar, obrigatoria }) {
-  const { atualizarUsuario } = useApp();
-  const [form, setForm] = useState({ senha_atual: "", senha_nova: "", confirmar: "" });
+  const { usuario, atualizarUsuario, sair } = useApp();
+  const [form, setForm] = useState(SENHA_VAZIA);
   const [erro, setErro] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const muda = (c) => (v) => { setForm((f) => ({ ...f, [c]: v })); setErro(""); };
+  useEffect(() => { if (aberto) { setForm(SENHA_VAZIA); setErro(""); } }, [aberto]);
+
+  const requisitos = [
+    ["Pelo menos 8 caracteres", form.senha_nova.length >= 8],
+    [obrigatoria ? "Diferente da senha provisória" : "Diferente da senha atual",
+      Boolean(form.senha_nova) && form.senha_nova !== form.senha_atual],
+    ["As duas senhas novas são iguais", Boolean(form.confirmar) && form.senha_nova === form.confirmar],
+  ];
+  const valido = Boolean(form.senha_atual) && requisitos.every(([, ok]) => ok);
+
   async function enviar(e) {
     e.preventDefault();
-    if (form.senha_nova !== form.confirmar) return setErro("A confirmação não confere com a nova senha.");
+    if (!valido) return setErro("Confira os itens marcados em vermelho.");
+    setEnviando(true);
     try {
-      await api("/auth/senha", { method: "POST", body: { senha_atual: form.senha_atual, senha_nova: form.senha_nova } });
-      avisar("Senha alterada. Use a nova senha no próximo acesso.");
+      const r = await api("/auth/senha", { method: "POST", body: { senha_atual: form.senha_atual, senha_nova: form.senha_nova } });
+      token.set(r.access_token); // a senha nova invalida o token antigo: segue logado com o novo
+      avisar(obrigatoria ? "Senha criada. Use a nova senha nos próximos acessos." : "Senha alterada. Use a nova senha no próximo acesso.");
       atualizarUsuario({ trocar_senha: false });
-      setForm({ senha_atual: "", senha_nova: "", confirmar: "" });
-      setErro("");
       aoFechar();
     } catch (err) {
-      setErro(err.message);
+      setErro(err.message === "Senha atual incorreta."
+        ? (obrigatoria ? "A senha provisória não confere. Digite a senha que você recebeu." : "A senha atual não confere.")
+        : err.message);
+    } finally {
+      setEnviando(false);
     }
   }
+
   return (
     <Modal titulo={obrigatoria ? "Crie a sua senha" : "Trocar minha senha"} aberto={aberto}
-      aoFechar={obrigatoria ? () => {} : aoFechar} largura={420}>
-      <form onSubmit={enviar} className="form-coluna">
-        {obrigatoria && <p className="suave">Você entrou com uma senha provisória. Escolha uma senha só sua para continuar.</p>}
-        <Campo rotulo={obrigatoria ? "Senha provisória (a que você recebeu)" : "Senha atual"}>
-          <input type="password" value={form.senha_atual} required autoComplete="current-password"
-            onChange={(e) => setForm({ ...form, senha_atual: e.target.value })} />
-        </Campo>
-        <Campo rotulo="Nova senha" dica="Mínimo de 8 caracteres">
-          <input type="password" value={form.senha_nova} required minLength={8} autoComplete="new-password"
-            onChange={(e) => setForm({ ...form, senha_nova: e.target.value })} />
-        </Campo>
-        <Campo rotulo="Confirmar nova senha">
-          <input type="password" value={form.confirmar} required minLength={8} autoComplete="new-password"
-            onChange={(e) => setForm({ ...form, confirmar: e.target.value })} />
-        </Campo>
+      aoFechar={obrigatoria ? () => {} : aoFechar} semFechar={obrigatoria} largura={440}>
+      <form onSubmit={enviar} className="form-coluna form-senha" autoComplete="on">
+        {obrigatoria && (
+          <p className="suave">Olá, {primeiroNome(usuario.nome)}. Você entrou com uma senha provisória: escolha uma senha só sua para continuar.</p>
+        )}
+        {/* ajuda o gerenciador de senhas do navegador a salvar a senha nova no login certo */}
+        <input type="email" name="username" autoComplete="username" value={usuario.email} readOnly hidden />
+        <CampoSenha rotulo={obrigatoria ? "Senha provisória (a que você recebeu)" : "Senha atual"} nova={false}
+          nome="senha-atual" valor={form.senha_atual} aoMudar={muda("senha_atual")} minimo={0} />
+        <CampoSenha rotulo="Nova senha" nome="senha-nova" valor={form.senha_nova} aoMudar={muda("senha_nova")} />
+        <CampoSenha rotulo="Repita a nova senha" nome="senha-confirmar" valor={form.confirmar} aoMudar={muda("confirmar")} />
+        <Requisitos itens={requisitos} conferir={Boolean(form.senha_nova)} />
         {erro && <div className="erro-bloco">{erro}</div>}
         <div className="acoes">
-          {!obrigatoria && <button type="button" className="botao" onClick={aoFechar}>Cancelar</button>}
-          <button className="botao botao-primario">Salvar nova senha</button>
+          {obrigatoria
+            ? <button type="button" className="botao" onClick={sair}>Sair</button>
+            : <button type="button" className="botao" onClick={aoFechar}>Cancelar</button>}
+          <button className="botao botao-primario" disabled={!valido || enviando}>
+            {enviando ? "Salvando…" : obrigatoria ? "Criar minha senha" : "Salvar nova senha"}
+          </button>
         </div>
       </form>
     </Modal>

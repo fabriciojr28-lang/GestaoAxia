@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
+import Icone from "./Icone";
 
 /** Carrega dados da API e expõe recarregar(); refaz quando deps mudam. */
 export function useDados(caminho, params, deps = []) {
@@ -49,7 +50,7 @@ export function Avisos() {
   );
 }
 
-export function Modal({ titulo, aberto, aoFechar, children, largura = 640, rodape }) {
+export function Modal({ titulo, aberto, aoFechar, children, largura = 640, rodape, semFechar }) {
   const ref = useRef(null);
   useEffect(() => {
     if (!aberto) return undefined;
@@ -71,9 +72,11 @@ export function Modal({ titulo, aberto, aoFechar, children, largura = 640, rodap
       <div className="modal" style={{ maxWidth: largura }} ref={ref} role="dialog" aria-modal="true">
         <header className="modal-topo">
           <h2>{titulo}</h2>
-          <button type="button" className="botao-icone" onClick={aoFechar} aria-label="Fechar">
-            ×
-          </button>
+          {!semFechar && (
+            <button type="button" className="botao-icone" onClick={aoFechar} aria-label="Fechar">
+              ×
+            </button>
+          )}
         </header>
         <div className="modal-corpo">{children}</div>
         {rodape && <footer className="modal-rodape">{rodape}</footer>}
@@ -91,6 +94,35 @@ export function Campo({ rotulo, dica, erro, children, largo }) {
       {dica && <span className="campo-dica">{dica}</span>}
       {erro && <span className="campo-erro">{erro}</span>}
     </label>
+  );
+}
+
+/** Senha com botão de mostrar/ocultar. "nova" avisa o navegador para não preencher com a senha salva. */
+export function CampoSenha({ rotulo, dica, valor, aoMudar, nova = true, obrigatorio = true, minimo = 8, nome, visivelInicial = false }) {
+  const [visivel, setVisivel] = useState(visivelInicial);
+  return (
+    <Campo rotulo={rotulo} dica={dica}>
+      <span className="campo-senha">
+        <input type={visivel ? "text" : "password"} value={valor} required={obrigatorio} minLength={minimo || undefined}
+          name={nome} autoComplete={nova ? "new-password" : "current-password"} autoCapitalize="off" autoCorrect="off"
+          spellCheck={false} onChange={(e) => aoMudar(e.target.value)} />
+        <button type="button" className="campo-senha-olho" onClick={() => setVisivel((v) => !v)}
+          aria-label={visivel ? "Ocultar senha" : "Mostrar senha"} title={visivel ? "Ocultar senha" : "Mostrar senha"}>
+          <Icone nome={visivel ? "olhoFechado" : "olho"} tamanho={17} />
+        </button>
+      </span>
+    </Campo>
+  );
+}
+
+/** Lista de requisitos que fica verde conforme a pessoa digita. */
+export function Requisitos({ itens, conferir = true }) {
+  return (
+    <ul className="requisitos">
+      {itens.map(([texto, ok]) => (
+        <li key={texto} className={ok ? "ok" : conferir ? "falta" : ""}><Icone nome={ok ? "ok" : "fechar"} tamanho={13} /> {texto}</li>
+      ))}
+    </ul>
   );
 }
 

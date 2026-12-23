@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
-import { Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, limparVazios, useDados } from "../components/ui";
+import { Campo, CampoSenha, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, limparVazios, useDados } from "../components/ui";
 import { useApp } from "../contexto";
 import { ListaSimples } from "./Cadastros";
 import { num } from "../util";
@@ -40,7 +40,7 @@ function FormUsuario({ inicial, aoSalvar, aoFechar }) {
   }
 
   return (
-    <form onSubmit={salvar} className="form-coluna">
+    <form onSubmit={salvar} className="form-coluna" autoComplete="off">
       <Campo rotulo="Perfil de acesso">
         <Selecao valor={form.perfil} aoMudar={muda("perfil")} opcoes={opcoes.perfis} vazio={null} />
       </Campo>
@@ -60,11 +60,13 @@ function FormUsuario({ inicial, aoSalvar, aoFechar }) {
         </Campo>
       )}
       <Campo rotulo="Nome"><input value={form.nome} required minLength={2} onChange={(e) => muda("nome")(e.target.value)} /></Campo>
-      <Campo rotulo="E-mail (login)"><input type="email" value={form.email} required onChange={(e) => muda("email")(e.target.value)} /></Campo>
-      <Campo rotulo={form.id ? "Nova senha" : "Senha inicial"} dica={form.id ? "Deixe em branco para manter a atual" : "Mínimo de 8 caracteres — a pessoa pode trocar depois"}>
-        <input type="text" value={form.senha} minLength={8} required={!form.id} autoComplete="new-password"
-          onChange={(e) => muda("senha")(e.target.value)} />
+      <Campo rotulo="E-mail (login)">
+        <input type="email" name="email-do-usuario" autoComplete="off" value={form.email} required onChange={(e) => muda("email")(e.target.value)} />
       </Campo>
+      <CampoSenha rotulo={form.id ? "Nova senha (opcional)" : "Senha inicial"} nome="senha-do-usuario" visivelInicial
+        valor={form.senha} aoMudar={muda("senha")} obrigatorio={!form.id}
+        dica={form.id ? `Deixe em branco para manter a atual.${form.perfil === "tecnico" ? " Se preencher, é provisória: o técnico cria a dele no próximo acesso." : ""}`
+          : `Mínimo de 8 caracteres.${form.perfil === "tecnico" ? " É provisória: o técnico cria a dele no primeiro acesso." : " A pessoa pode trocar depois."}`} />
       <label className="check"><input type="checkbox" checked={form.ativo} onChange={(e) => muda("ativo")(e.target.checked)} /> Acesso liberado</label>
       <Erro>{erro}</Erro>
       <div className="acoes">
@@ -117,7 +119,7 @@ function LoginsEmLote({ aoFechar, aoConcluir }) {
         no primeiro acesso o sistema obriga cada um a criar a própria senha. Quem já tem login não é alterado.
       </p>
       <Campo rotulo="Senha padrão" dica="Mínimo de 8 caracteres. Não fica gravada no sistema: guarde para enviar aos técnicos">
-        <input type="text" value={senha} required minLength={8} autoComplete="off"
+        <input type="text" name="senha-padrao" value={senha} required minLength={8} autoComplete="off" spellCheck={false}
           onChange={(e) => { setSenha(e.target.value); setPrevia(null); }} />
       </Campo>
       {previa && (
