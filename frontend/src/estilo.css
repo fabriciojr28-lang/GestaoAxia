@@ -720,3 +720,4 @@ button.viz-linha:hover, button.viz-linha:focus-visible { background: var(--super
 .requisitos li { display: flex; align-items: center; gap: 6px; }
 .requisitos li.ok { color: var(--verde, #15803d); }
 .form-senha { gap: 14px; }
+.requisitos li.requisitos-titulo { color: var(--texto-2); font-weight: 600; }

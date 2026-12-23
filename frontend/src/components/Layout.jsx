@@ -21,10 +21,10 @@ function TrocarSenha({ aberto, aoFechar, obrigatoria }) {
   useEffect(() => { if (aberto) { setForm(SENHA_VAZIA); setErro(""); } }, [aberto]);
 
   const requisitos = [
-    ["Pelo menos 8 caracteres", form.senha_nova.length >= 8],
-    [obrigatoria ? "Diferente da senha provisória" : "Diferente da senha atual",
+    ["Ter pelo menos 8 caracteres", form.senha_nova.length >= 8],
+    [obrigatoria ? "Ser diferente da senha provisória (a antiga)" : "Ser diferente da senha atual (a antiga)",
       Boolean(form.senha_nova) && form.senha_nova !== form.senha_atual],
-    ["As duas senhas novas são iguais", Boolean(form.confirmar) && form.senha_nova === form.confirmar],
+    ["Ser digitada igual nos campos “Nova senha” e “Repita a nova senha”", Boolean(form.confirmar) && form.senha_nova === form.confirmar],
   ];
   const valido = Boolean(form.senha_atual) && requisitos.every(([, ok]) => ok);
 
@@ -59,8 +59,10 @@ function TrocarSenha({ aberto, aoFechar, obrigatoria }) {
         <CampoSenha rotulo={obrigatoria ? "Senha provisória (a que você recebeu)" : "Senha atual"} nova={false}
           nome="senha-atual" valor={form.senha_atual} aoMudar={muda("senha_atual")} minimo={0} />
         <CampoSenha rotulo="Nova senha" nome="senha-nova" valor={form.senha_nova} aoMudar={muda("senha_nova")} />
-        <CampoSenha rotulo="Repita a nova senha" nome="senha-confirmar" valor={form.confirmar} aoMudar={muda("confirmar")} />
-        <Requisitos itens={requisitos} conferir={Boolean(form.senha_nova)} />
+        <CampoSenha rotulo="Repita a nova senha" nome="senha-confirmar" valor={form.confirmar} aoMudar={muda("confirmar")}
+          dica={!form.confirmar ? "Digite de novo a mesma nova senha, para confirmar."
+            : form.confirmar === form.senha_nova ? "✓ Confere com a nova senha." : "Ainda não confere com a nova senha."} />
+        <Requisitos titulo="A nova senha precisa:" itens={requisitos} conferir={Boolean(form.senha_nova)} />
         {erro && <div className="erro-bloco">{erro}</div>}
         <div className="acoes">
           {obrigatoria

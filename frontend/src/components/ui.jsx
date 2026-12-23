@@ -116,9 +116,10 @@ export function CampoSenha({ rotulo, dica, valor, aoMudar, nova = true, obrigato
 }
 
 /** Lista de requisitos que fica verde conforme a pessoa digita. */
-export function Requisitos({ itens, conferir = true }) {
+export function Requisitos({ itens, conferir = true, titulo }) {
   return (
-    <ul className="requisitos">
+    <ul className="requisitos" aria-label={titulo}>
+      {titulo && <li className="requisitos-titulo">{titulo}</li>}
       {itens.map(([texto, ok]) => (
         <li key={texto} className={ok ? "ok" : conferir ? "falta" : ""}><Icone nome={ok ? "ok" : "fechar"} tamanho={13} /> {texto}</li>
       ))}
