@@ -80,6 +80,27 @@ class UsuarioIn(BaseModel):
         return self
 
 
+class EfetivoIn(BaseModel):
+    efetivo: int | None = Field(default=None, ge=0, le=100000)
+
+
+class MeusDadosIn(BaseModel):
+    """O que o próprio técnico atualiza no cadastro (contato e origem). O resto fica com o coordenador/EFETIVO."""
+    telefone_corporativo: str = Field(default="", max_length=30)
+    telefone_pessoal: str = Field(default="", max_length=30)
+    email_pessoal: str = Field(default="", max_length=200)
+    uf_origem: str = Field(default="", max_length=40)
+    cidade_origem: str = Field(default="", max_length=100)
+
+    @field_validator("email_pessoal")
+    @classmethod
+    def _email(cls, v):
+        v = (v or "").strip().lower()
+        if v and not EMAIL_SIMPLES.match(v):
+            raise ValueError("E-mail pessoal inválido")
+        return v
+
+
 class AcessosEmLoteIn(BaseModel):
     """Senha padrão informada na tela (não fica no código); cada técnico troca no primeiro acesso."""
     senha: str = Field(min_length=8, max_length=128)

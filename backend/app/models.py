@@ -446,6 +446,28 @@ class RegistroPRO(Auditoria, Base):
         return bool(self.prazo and self.prazo < date.today() and self.documentos_em_aberto)
 
 
+# ---------------------------------------------------------------- histórico de alterações
+
+class Alteracao(Base):
+    """Rastreabilidade: cada campo de ativo ou colaborador alterado pelo sistema (quem, quando, de/para).
+    Nome do usuário, do registro e do campo ficam gravados como estavam, para o histórico não mudar depois."""
+
+    __tablename__ = "alteracoes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, index=True)
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"), index=True)
+    usuario_nome: Mapped[str] = mapped_column(String(150), default="")
+    perfil: Mapped[str] = mapped_column(String(20), default="")
+    entidade: Mapped[str] = mapped_column(String(20), index=True)  # "ativo" ou "colaborador"
+    entidade_id: Mapped[int] = mapped_column(Integer, index=True)
+    entidade_nome: Mapped[str] = mapped_column(String(200), default="")
+    campo: Mapped[str] = mapped_column(String(40))
+    campo_rotulo: Mapped[str] = mapped_column(String(80), default="")
+    valor_antigo: Mapped[str] = mapped_column(Text, default="")
+    valor_novo: Mapped[str] = mapped_column(Text, default="")
+
+
 # ---------------------------------------------------------------- pendências
 
 class Pendencia(Auditoria, Base):

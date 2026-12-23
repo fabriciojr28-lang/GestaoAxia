@@ -4,6 +4,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from .. import models as m
+from ..auditoria import foto, registrar as registrar_alteracoes
 from ..db import get_db
 from ..schemas import (
     AtivoIn, AtivoOut, ColaboradorIn, ColaboradorOut, ContratadaIn, ContratadaOut,
@@ -177,7 +178,9 @@ def atualizar_ativo(obj_id: int, dados: AtivoIn, u: m.Usuario = Depends(pode_atu
         if not u.eh_gestor_lote:
             fixos |= {"nome": obj.nome, "codigo": obj.codigo}
         dados = dados.model_copy(update=fixos)
+    antes = foto(obj)
     _preencher_ativo(obj, dados)
+    registrar_alteracoes(db, u, obj, antes)
     return salvar(db, obj, u, novo=False)
 
 
@@ -331,7 +334,9 @@ def atualizar_colaborador(obj_id: int, dados: ColaboradorIn, u: m.Usuario = Depe
         if dados.coordenador_id not in (obj.coordenador_id, u.coordenador_id):
             raise HTTPException(403, "Para passar o colaborador a outro coordenador, use a transferência entre equipes.")
         _conferir_obra_do_coordenador(db, u, dados.ativo_atual_id, obj.ativo_atual_id)
+    antes = foto(obj)
     _preencher_colaborador(obj, dados)
+    registrar_alteracoes(db, u, obj, antes)
     return salvar(db, obj, u, novo=False)
 
 

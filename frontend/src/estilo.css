@@ -721,3 +721,8 @@ button.viz-linha:hover, button.viz-linha:focus-visible { background: var(--super
 .requisitos li.ok { color: var(--verde, #15803d); }
 .form-senha { gap: 14px; }
 .requisitos li.requisitos-titulo { color: var(--texto-2); font-weight: 600; }
+.cartao-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.cartao-topo h3 { margin: 0; }
+.grade-sem-topo { margin-top: 0; }
+.indicadores-obra { margin-bottom: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); }
+.abas-obra { margin-bottom: 16px; }

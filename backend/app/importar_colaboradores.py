@@ -32,6 +32,7 @@ from .db import SessionLocal, criar_tabelas
 from .importar_ativos import APELIDOS
 from .importar import ORIGEM, TIPO_MOV, Resolvedor, _achar, _codigo, _data, _linhas, _tipo_engenharia, _txt
 from .pendencias import atualizar_pendencias
+from .auditoria import campos_do_tecnico
 from .servicos import editores_coordenadores, recalcular_origens
 from .texto import chave_busca, limpar_nome
 
@@ -124,6 +125,7 @@ def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
     vistos: set[int] = set()
     novos, mudancas, mantidos = [], [], []
     pelo_coordenador = editores_coordenadores(db)
+    pelo_tecnico = campos_do_tecnico(db, "colaborador")  # contato que o próprio técnico atualizou no sistema
     programadas: list[tuple] = []  # férias das colunas FÉRIAS (INÍCIO/FIM)
     for x in linhas:
         nome = limpar_nome(x["COLABORADORES"])
@@ -164,6 +166,8 @@ def sincronizar_efetivo(db: Session, arquivo) -> list[str]:
 
         alteracoes = []
         for campo, valor in plan.items():
+            if (c.id, campo) in pelo_tecnico:
+                continue  # o técnico atualizou este dado no sistema: vale o que ele gravou
             if valor not in (None, "") and getattr(c, campo) != valor:
                 alteracoes.append(f"{ROTULOS[campo]}: {_fmt(getattr(c, campo))} → {_fmt(valor)}")
                 setattr(c, campo, valor)

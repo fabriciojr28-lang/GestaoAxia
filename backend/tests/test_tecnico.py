@@ -62,7 +62,8 @@ def test_tecnico_nao_entra_em_outras_areas(client, admin):
     client.put(f"/api/acessos-tecnicos/{x['joao']['id']}", json={"email": "joao@teste.com", "senha": "senha-tec-123"},
                headers=admin)
     t = entrar(client, "joao@teste.com", "senha-tec-123")
-    liberadas = {"/api/opcoes", "/api/minha-obra", "/api/auth/eu", "/api/saude", "/config.js", "/api/openapi.json"}
+    liberadas = {"/api/opcoes", "/api/minha-obra", "/api/auth/eu", "/api/saude", "/config.js", "/api/openapi.json",
+                 "/api/minha-obra/efetivo", "/api/meus-dados", "/api/alteracoes"}
     testadas = 0
     for caminho, metodos in app.openapi()["paths"].items():   # todas as rotas da API, com os parâmetros trocados por 1
         if caminho in liberadas or caminho.startswith("/api/auth/"):   # login, eu e troca da própria senha
@@ -122,3 +123,78 @@ def test_logins_em_lote_com_senha_padrao(client, admin):
                headers=x["coord"])
     t = entrar(client, "joao@empresa.com", "nova-prov-123")
     assert client.get("/api/auth/eu", headers=t).json()["trocar_senha"] is True
+
+
+def test_tecnico_atualiza_efetivo_e_dados_com_historico(client, admin):
+    from app.auditoria import campos_do_tecnico
+    from app.db import SessionLocal
+
+    x = _base(client, admin)
+    client.put(f"/api/acessos-tecnicos/{x['joao']['id']}", json={"email": "joao@teste.com", "senha": "senha-tec-123"},
+               headers=admin)
+    t = entrar(client, "joao@teste.com", "senha-tec-123")
+    obra = client.get("/api/minha-obra", headers=t).json()
+    assert obra["pendencias"] == [] and obra["pro"] == []
+
+    assert client.put("/api/minha-obra/efetivo", json={"efetivo": -1}, headers=t).status_code == 422
+    assert client.put("/api/minha-obra/efetivo", json={"efetivo": 120}, headers=t).json() == {"efetivo": 120}
+    assert client.get(f"/api/ativos/{x['alfa']['id']}", headers=admin).json()["efetivo"] == 120
+    assert client.put("/api/minha-obra/efetivo", json={"efetivo": 120}, headers=t).status_code == 200  # igual: sem histórico
+
+    assert client.get("/api/meus-dados", headers=t).json()["nome"] == "JOAO TECNICO"
+    assert client.put("/api/meus-dados", json={"email_pessoal": "nao-e-email"}, headers=t).status_code == 422
+    r = client.put("/api/meus-dados", json={"telefone_pessoal": "(81) 99999-0000", "email_pessoal": "Joao@Casa.com",
+                                            "cidade_origem": "recife", "uf_origem": "pe", "nome": "Outro Nome"}, headers=t)
+    assert r.status_code == 200 and r.json()["email_pessoal"] == "joao@casa.com" and r.json()["nome"] == "JOAO TECNICO"
+
+    # o coordenador também altera o ativo: entra no histórico com o nome dele
+    ativo = client.get(f"/api/ativos/{x['alfa']['id']}", headers=admin).json()
+    corpo = {k: v for k, v in ativo.items() if k not in ("id", "coordenador", "criado_em", "atualizado_em")}
+    client.put(f"/api/ativos/{x['alfa']['id']}", json={**corpo, "construtora": "Construtora X"}, headers=x["coord"])
+
+    meu = client.get("/api/alteracoes", headers=t).json()                       # técnico: só as dele
+    assert sorted(a["campo"] for a in meu) == ["Cidade de origem", "E-mail pessoal", "Efetivo da obra",
+                                               "Estado de origem", "Telefone pessoal"]
+    efetivo = next(a for a in meu if a["campo"] == "Efetivo da obra")
+    assert efetivo["valor_antigo"] == "" and efetivo["valor_novo"] == "120" and efetivo["usuario"] == "JOAO TECNICO"
+    do_coord = client.get("/api/alteracoes", headers=x["coord"]).json()         # coordenador: a equipe dele
+    assert {a["campo"] for a in do_coord} >= {"Construtora", "Efetivo da obra", "Telefone pessoal"}
+    assert client.get("/api/alteracoes", params={"perfil": "tecnico"}, headers=admin).json()[0]["perfil"] == "tecnico"
+    outro = client.post("/api/usuarios", json={"email": "b@teste.com", "nome": "Coord B", "perfil": "coordenador",
+                                               "coordenador_id": x["b"]["id"], "senha": "senha-coord-123"}, headers=admin)
+    assert outro.status_code == 201
+    assert client.get("/api/alteracoes", headers=entrar(client, "b@teste.com", "senha-coord-123")).json() == []
+
+    with SessionLocal() as db:                                                   # as planilhas não sobrescrevem
+        assert (x["alfa"]["id"], "efetivo") in campos_do_tecnico(db, "ativo")
+        assert (x["joao"]["id"], "telefone_pessoal") in campos_do_tecnico(db, "colaborador")
+        assert (x["alfa"]["id"], "construtora") not in campos_do_tecnico(db, "ativo")
+
+
+def test_planilhas_respeitam_o_que_o_tecnico_gravou(client, admin, tmp_path):
+    from test_ativos import _linha, _planilha
+    from test_importar_colaboradores import CAB_EFETIVO, _efetivo, _enviar, _xlsx
+
+    from app.db import SessionLocal
+    from app.importar_ativos import sincronizar
+
+    x = _base(client, admin)
+    client.put(f"/api/acessos-tecnicos/{x['joao']['id']}", json={"email": "joao@teste.com", "senha": "senha-tec-123"},
+               headers=admin)
+    t = entrar(client, "joao@teste.com", "senha-tec-123")
+    client.put("/api/minha-obra/efetivo", json={"efetivo": 99}, headers=t)
+    client.put("/api/meus-dados", json={"telefone_corporativo": "(81) 3333-0000"}, headers=t)
+
+    r = _enviar(client, admin, "efetivo", _xlsx({"EFETIVO SST BV": [CAB_EFETIVO,
+        _efetivo("JOAO TECNICO", "", "", telefone="(71) 1111-2222", email="joao@bv.com")]}), "EFETIVO SST BV.xlsx")
+    assert r.status_code == 200, r.text
+    joao = client.get(f"/api/colaboradores/{x['joao']['id']}", headers=admin).json()
+    assert joao["telefone_corporativo"] == "(81) 3333-0000"      # o que o técnico gravou fica
+    assert joao["email_corporativo"] == "joao@bv.com"            # o resto a planilha continua atualizando
+
+    with SessionLocal() as db:
+        relatorio = sincronizar(db, _planilha(tmp_path, [_linha("AX-001", "SE ALFA")]))  # Matriz traz efetivo 16
+        db.commit()
+    alfa = client.get(f"/api/ativos/{x['alfa']['id']}", headers=admin).json()
+    assert alfa["efetivo"] == 99 and alfa["construtora"] == "ENIND"
+    assert "SE ALFA: 99 (Matriz traz 16)" in relatorio

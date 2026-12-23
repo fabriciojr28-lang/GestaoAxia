@@ -20,6 +20,7 @@ import Pendencias from "./pages/Pendencias";
 import Pro from "./pages/Pro";
 import Usuarios from "./pages/Usuarios";
 import MinhaObra from "./pages/MinhaObra";
+import Alteracoes from "./pages/Alteracoes";
 import "./estilo.css";
 
 function Rotas() {
@@ -53,6 +54,7 @@ function Rotas() {
         <Route path="plano-acao" element={<PlanoAcao />} />
         <Route path="acoes-incidente" element={pode.geral ? <AcoesIncidente /> : <Navigate to="/" replace />} />
         <Route path="cadastros" element={interno(<Cadastros />)} />
+        <Route path="alteracoes" element={<Alteracoes />} />
         <Route path="usuarios" element={pode.admin ? <Usuarios /> : <Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to={pode.interno ? "/" : "/movimentacoes"} replace />} />
       </Route>

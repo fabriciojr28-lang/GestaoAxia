@@ -126,7 +126,7 @@ function useTabelasResponsivas(ref) {
 }
 
 // abas sem ativo/coordenador: o filtro de engenharia não se aplica
-const SEM_ENGENHARIA = ["/usuarios", "/acoes-incidente"];
+const SEM_ENGENHARIA = ["/usuarios", "/acoes-incidente", "/alteracoes"];
 
 /** Filtro geral por tipo de engenharia: vale para todas as abas e fica lembrado no navegador. */
 function BarraEngenharia() {
@@ -176,6 +176,7 @@ export default function Layout() {
         { para: "/pro", rotulo: "Evidências PRO", icone: "pro" },
         { para: "/pendencias", rotulo: "Pendências", icone: "pendencias" },
         { para: "/ocorrencias", rotulo: "Ocorrências", icone: "ocorrencias" },
+        { para: "/alteracoes", rotulo: "Histórico de alterações", icone: "historico" },
       ] }]
     : [
         { titulo: pode.lote ? "Gestão do lote" : "Visão geral", itens: [
@@ -195,6 +196,7 @@ export default function Layout() {
         { titulo: "Cadastros", itens: [
           { para: "/colaboradores", rotulo: "Colaboradores", icone: "colaboradores" },
           { para: "/cadastros", rotulo: "Ativos", icone: "cadastros" },
+          { para: "/alteracoes", rotulo: "Histórico de alterações", icone: "historico" },
           ...(pode.admin ? [{ para: "/usuarios", rotulo: "Usuários e acessos", icone: "usuarios" }] : []),
         ] },
       ];

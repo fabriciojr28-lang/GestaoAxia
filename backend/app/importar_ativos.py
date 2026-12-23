@@ -29,6 +29,7 @@ from . import models as m
 from .db import SessionLocal, criar_tabelas
 from .importar import Resolvedor, _achar, _data, _linhas, _tipo_engenharia, _txt, _uf
 from .routers.cadastros import mesclar_ativo
+from .auditoria import campos_do_tecnico
 from .servicos import editores_coordenadores
 from .texto import chave_busca, limpar_nome
 
@@ -205,6 +206,8 @@ def sincronizar(db: Session, arquivo: Path) -> list[str]:
     # 3) aplica cada linha
     n_novos = n_alterados = 0
     pelo_coordenador = editores_coordenadores(db)
+    pelo_tecnico = campos_do_tecnico(db, "ativo")  # efetivo que o técnico da obra informou no sistema
+    efetivo_do_tecnico = []
     mantidos = []
     for chave, reg in matriz.items():
         _validar(reg, avisos)
@@ -232,6 +235,10 @@ def sincronizar(db: Session, arquivo: Path) -> list[str]:
         for campo, valor in valores.items():
             if valor is None or valor == "":
                 continue  # vazio na Matriz não apaga o que existe
+            if not novo and (obj.id, campo) in pelo_tecnico:
+                if getattr(obj, campo) != valor:
+                    efetivo_do_tecnico.append(f"{obj.nome}: {getattr(obj, campo)} (Matriz traz {valor})")
+                continue  # o técnico da obra atualizou no sistema: vale o que ele gravou
             atual = getattr(obj, campo)
             if atual == valor or (isinstance(valor, str) and chave_busca(atual) == chave_busca(valor)):
                 continue  # igual, ou só muda acento/pontuação (a Matriz grafa 'ICÔ', o certo é 'ICÓ')
@@ -259,10 +266,12 @@ def sincronizar(db: Session, arquivo: Path) -> list[str]:
         f"Cadastros duplicados mesclados: {n_mesclados}",
         f"Ativos do sistema fora da Matriz (mantidos como estão): {len(fora)}",
         f"Ativos atualizados pelo coordenador no sistema (planilha ignorada): {len(mantidos)}",
+        f"Efetivo informado pelo técnico da obra (Matriz ignorada nesse campo): {len(efetivo_do_tecnico)}",
     ]
     return (resumo + ["", "Mudanças em dados que já existiam:"] + (detalhes or ["nenhuma"])
             + ["", "Fora da Matriz:"] + (fora or ["nenhum"])
             + ["", "Mantidos como o coordenador gravou:"] + (sorted(mantidos) or ["nenhum"])
+            + ["", "Efetivo mantido como o técnico informou:"] + (sorted(efetivo_do_tecnico) or ["nenhum"])
             + ["", "Pontos para conferir:"] + (avisos or ["nenhum"]))
 
 

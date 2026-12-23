@@ -188,10 +188,24 @@ perfil "Administrador de lote", e escolha o coordenador do lote.
 
 ## Perfil técnico (Minha obra)
 
-O técnico SST entra com o próprio e-mail e vê uma única tela, **Minha obra**, só para consulta:
-informações gerais do ativo (contrato, local, situação, construtora, gestores, datas de início, energização e
-finalização), os técnicos SST da obra, os **planos de ação** da obra (abertos; os concluídos sob demanda) e as
-próximas visitas do coordenador (Cronograma de visitas, 60 dias). Todas as outras rotas da API recusam o perfil.
+O técnico SST entra com o próprio e-mail e vê uma única tela, **Minha obra**, com abas:
+- **Visão geral:** informações do ativo (contrato, local, situação, construtora, gestores, datas de início,
+  energização e finalização), técnicos SST da obra e próximas visitas do coordenador (60 dias).
+  O **efetivo da obra** ele mesmo atualiza ("Atualizar efetivo").
+- **Planos de ação**, **Pendências** (abertas) e **PRO** — só do ativo dele, para consulta.
+- **Meus dados:** edita telefones, e-mail pessoal, estado e cidade de origem. Nome, CPF, matrícula, função,
+  e-mail corporativo, situação, coordenador e obra só aparecem (vêm do RH/coordenador).
+- **Minhas alterações:** tudo o que ele alterou, com data, hora, antes e depois.
+
+Todas as outras rotas da API recusam o perfil.
+
+**Histórico de alterações (rastreabilidade):** toda alteração de ativo ou colaborador feita no sistema — pelo
+técnico, coordenador, lote ou equipe interna — grava uma linha por campo na tabela `alteracoes` (quem, perfil,
+quando, registro, campo, valor anterior e novo). A tela *Histórico de alterações* mostra tudo para a equipe interna
+e só a própria equipe para coordenador/lote, com busca e filtro "só técnicos". As importações de planilha não
+entram aqui (cada importação já tem o seu relatório). O que o **técnico** gravou vale sobre as planilhas: o EFETIVO
+não sobrescreve o contato que ele atualizou e a Gestão de Ativos não sobrescreve o efetivo que ele informou
+(aparece no relatório da importação), até alguém da equipe alterar o mesmo campo no sistema.
 
 - **Quem libera:** o coordenador, em *Minha equipe › coluna Acesso › Liberar acesso* (e-mail + senha inicial).
   Pelo mesmo botão ("Gerenciar") troca a senha ou **bloqueia** o acesso. A equipe interna faz o mesmo na aba
