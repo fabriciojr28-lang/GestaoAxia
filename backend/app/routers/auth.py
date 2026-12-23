@@ -33,11 +33,27 @@ def eu(usuario: m.Usuario = Depends(usuario_atual)):
 def trocar_senha(dados: TrocarSenhaIn, usuario: m.Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     if not conferir_senha(dados.senha_atual, usuario.senha_hash):
         raise HTTPException(400, "Senha atual incorreta.")
+    if conferir_senha(dados.senha_nova, usuario.senha_hash):
+        raise HTTPException(400, "A nova senha precisa ser diferente da atual.")
     usuario.senha_hash = gerar_hash(dados.senha_nova)
+    usuario.trocar_senha = False
     db.commit()
 
 
 # ---------------------------------------------------------------- gestão de usuários (admin)
+
+def _validar_tecnico(db: Session, dados: UsuarioIn, usuario_id: int | None = None):
+    if dados.perfil != "tecnico":
+        return
+    if not db.get(m.Colaborador, dados.colaborador_id):
+        raise HTTPException(422, "Colaborador não encontrado.")
+    consulta = select(m.Usuario).where(m.Usuario.colaborador_id == dados.colaborador_id, m.Usuario.perfil == "tecnico")
+    if usuario_id:
+        consulta = consulta.where(m.Usuario.id != usuario_id)
+    outro = db.scalar(consulta)
+    if outro:
+        raise HTTPException(409, f"Esse colaborador já tem o login {outro.email}.")
+
 
 def _validar_coordenador(db: Session, dados: UsuarioIn, usuario_id: int | None = None):
     if dados.perfil == "gestor_lote" and not dados.coordenador_id:
@@ -68,8 +84,10 @@ def criar_usuario(dados: UsuarioIn, _: m.Usuario = Depends(somente_admin), db: S
     if db.scalar(select(m.Usuario).where(m.Usuario.email == email)):
         raise HTTPException(409, "Já existe um usuário com esse e-mail.")
     _validar_coordenador(db, dados)
+    _validar_tecnico(db, dados)
     usuario = m.Usuario(email=email, nome=dados.nome.strip(), perfil=dados.perfil, ativo=dados.ativo,
-                        coordenador_id=dados.coordenador_id, senha_hash=gerar_hash(dados.senha))
+                        coordenador_id=dados.coordenador_id, colaborador_id=dados.colaborador_id,
+                        senha_hash=gerar_hash(dados.senha), trocar_senha=dados.perfil == "tecnico")
     db.add(usuario)
     db.commit()
     db.refresh(usuario)
@@ -89,11 +107,14 @@ def atualizar_usuario(usuario_id: int, dados: UsuarioIn, admin: m.Usuario = Depe
     if outro:
         raise HTTPException(409, "Já existe um usuário com esse e-mail.")
     _validar_coordenador(db, dados, usuario_id)
+    _validar_tecnico(db, dados, usuario_id)
     usuario.email, usuario.nome = email, dados.nome.strip()
     usuario.perfil, usuario.ativo = dados.perfil, dados.ativo
     usuario.coordenador_id = dados.coordenador_id
+    usuario.colaborador_id = dados.colaborador_id
     if dados.senha:
         usuario.senha_hash = gerar_hash(dados.senha)
+        usuario.trocar_senha = usuario.perfil == "tecnico" and usuario.id != admin.id
     db.commit()
     db.refresh(usuario)
     return usuario

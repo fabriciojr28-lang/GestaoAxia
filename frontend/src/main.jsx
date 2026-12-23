@@ -19,6 +19,7 @@ import AcoesIncidente from "./pages/AcoesIncidente";
 import Pendencias from "./pages/Pendencias";
 import Pro from "./pages/Pro";
 import Usuarios from "./pages/Usuarios";
+import MinhaObra from "./pages/MinhaObra";
 import "./estilo.css";
 
 function Rotas() {
@@ -26,6 +27,16 @@ function Rotas() {
   if (carregando) return <Carregando />;
   if (!usuario || !opcoes) return <Login />;
   const interno = (el) => (pode.interno ? el : <Navigate to="/movimentacoes" replace />);
+  if (pode.tecnico) {
+    return (
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<MinhaObra />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    );
+  }
   return (
     <Routes>
       <Route element={<Layout />}>

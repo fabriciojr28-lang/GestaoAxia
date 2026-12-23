@@ -137,6 +137,58 @@ export function FormColaborador({ inicial, aoSalvar, aoFechar, somenteLeitura })
   );
 }
 
+/** Login de técnico do colaborador: ele passa a ver a obra em que está mobilizado (a mesma do cadastro). */
+function FormAcesso({ colaborador, acesso, aoFechar, aoSalvar }) {
+  const [email, setEmail] = useState(acesso?.email || colaborador.email_corporativo || colaborador.email_pessoal || "");
+  const [senha, setSenha] = useState("");
+  const [erro, setErro] = useState("");
+
+  async function salvar(e) {
+    e.preventDefault();
+    try {
+      await api(`/acessos-tecnicos/${colaborador.id}`, { method: "PUT", body: { email, senha: senha || null } });
+      avisar(acesso ? "Acesso atualizado." : "Acesso liberado. Envie o e-mail e a senha inicial para o técnico.");
+      aoSalvar();
+    } catch (err) {
+      setErro(err.message);
+    }
+  }
+
+  async function bloquear() {
+    if (!confirmar(`Bloquear o acesso de ${colaborador.nome}? Ele não consegue mais entrar até você liberar de novo.`)) return;
+    try {
+      await api(`/acessos-tecnicos/${colaborador.id}`, { method: "DELETE" });
+      avisar("Acesso bloqueado.");
+      aoSalvar();
+    } catch (err) {
+      setErro(err.message);
+    }
+  }
+
+  return (
+    <form onSubmit={salvar} className="form-coluna">
+      <p className="suave">
+        Com o login, o técnico vê só a obra em que está mobilizado: informações gerais do ativo, técnicos SST da obra,
+        planos de ação e as suas visitas programadas. A obra acompanha o cadastro dele: ao registrar a mobilização ou mudar
+        o ativo em Movimentações ou aqui na equipe, o acesso muda junto, e a planilha de ativos já conta o técnico na obra nova.
+      </p>
+      <p><span className="forte">{colaborador.nome}</span>{colaborador.ativo_atual
+        ? <span className="suave"> · obra atual: {colaborador.ativo_atual.nome}</span>
+        : <span className="suave"> · sem obra no cadastro (vai ver a mensagem de que não está vinculado)</span>}</p>
+      <Campo rotulo="E-mail (login)"><input type="email" value={email} required onChange={(e) => setEmail(e.target.value)} /></Campo>
+      <Campo rotulo={acesso ? "Nova senha" : "Senha inicial"} dica={acesso ? "Deixe em branco para manter a atual. Se trocar, é provisória: o técnico cria a dele no próximo acesso" : "Mínimo de 8 caracteres. É provisória: o técnico cria a dele no primeiro acesso"}>
+        <input type="text" value={senha} minLength={8} required={!acesso} autoComplete="new-password" onChange={(e) => setSenha(e.target.value)} />
+      </Campo>
+      <Erro>{erro}</Erro>
+      <div className="acoes">
+        {acesso?.liberado && <button type="button" className="botao botao-perigo" onClick={bloquear}>Bloquear acesso</button>}
+        <button type="button" className="botao" onClick={aoFechar}>Cancelar</button>
+        <button className="botao botao-primario">{acesso?.liberado ? "Salvar" : "Liberar acesso"}</button>
+      </div>
+    </form>
+  );
+}
+
 export default function Colaboradores() {
   const { opcoes, listas, pode, usuario, recarregarListas, naEngenharia } = useApp();
   const podeAlterar = pode.editar || pode.coordenador;
@@ -148,6 +200,9 @@ export default function Colaboradores() {
   const [editando, setEditando] = useState(null);
   const { dados: brutos, erro, carregando, recarregar } = useDados("/colaboradores", filtros);
   const dados = brutos && brutos.filter(naEngenharia);
+  const { dados: listaAcessos, recarregar: recarregarAcessos } = useDados(podeAlterar ? "/acessos-tecnicos" : null);
+  const acessos = Object.fromEntries((listaAcessos || []).map((x) => [x.colaborador_id, x]));
+  const [liberando, setLiberando] = useState(null);
   const [visao, setVisao] = useVisao("colaboradores", "dashboard");
   const muda = (campo) => (v) => setFiltros((f) => ({ ...f, [campo]: v }));
   const [vinculando, setVinculando] = useState(false);
@@ -242,7 +297,7 @@ export default function Colaboradores() {
             <thead>
               <tr>
                 <th>Nome</th><th>Situação</th><th>Ativo / obra</th><th>Coordenador</th><th>Função</th>
-                <th>Matrícula</th><th>Veículo</th><th>Hosp.</th><th>Pendências</th><th aria-label="Ações" />
+                <th>Matrícula</th><th>Veículo</th><th>Hosp.</th><th>Pendências</th>{podeAlterar && <th>Acesso</th>}<th aria-label="Ações" />
               </tr>
             </thead>
             <tbody>
@@ -257,6 +312,20 @@ export default function Colaboradores() {
                   <td>{c.veiculo}</td>
                   <td>{c.hospedagem}</td>
                   <td>{c.pendencias_cadastro.length ? <Etiqueta tipo="laranja" titulo={`Falta: ${c.pendencias_cadastro.join(", ")}`}>falta {c.pendencias_cadastro.join(", ")}</Etiqueta> : ""}</td>
+                  {podeAlterar && (
+                    <td>
+                      <div className="acesso-celula">
+                        {acessos[c.id] && (acessos[c.id].liberado
+                          ? <Etiqueta tipo="verde" titulo={acessos[c.id].email}>liberado</Etiqueta>
+                          : <Etiqueta tipo="vermelha" titulo={acessos[c.id].email}>bloqueado</Etiqueta>)}
+                        {(acessos[c.id] || c.situacao !== "DESMOBILIZADO") && (
+                          <button className="botao botao-pequeno" onClick={() => setLiberando(c)}>
+                            {acessos[c.id] ? "Gerenciar" : "Liberar acesso"}
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
                   <td className="nowrap acoes-linha">
                     <button className="botao botao-pequeno" onClick={() => setEditando(paraForm(c))}>
                       {podeAlterar ? "Editar" : "Ver"}
@@ -269,6 +338,13 @@ export default function Colaboradores() {
           </table>
         </div>
       )}
+
+      <Modal titulo="Acesso do técnico ao sistema" aberto={Boolean(liberando)} aoFechar={() => setLiberando(null)} largura={560}>
+        {liberando && (
+          <FormAcesso colaborador={liberando} acesso={acessos[liberando.id]} aoFechar={() => setLiberando(null)}
+            aoSalvar={() => { setLiberando(null); recarregarAcessos(); }} />
+        )}
+      </Modal>
 
       <Modal titulo={editando?.id ? editando.nome : "Novo colaborador"} aberto={Boolean(editando)}
         aoFechar={() => setEditando(null)} largura={860}>

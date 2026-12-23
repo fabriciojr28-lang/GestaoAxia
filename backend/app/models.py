@@ -25,6 +25,7 @@ PERFIS = {
     "coordenador": "Coordenador (só movimentações da sua equipe)",
     "gestor_lote": "Administrador de lote (gestão completa das obras de um coordenador)",
     "leitura": "Somente leitura",
+    "tecnico": "Técnico SST (vê só a obra em que está mobilizado)",
 }
 PERFIS_INTERNOS = {"admin", "editor", "leitura"}  # veem todas as áreas
 
@@ -192,10 +193,20 @@ class Usuario(Base):
     # obrigatório quando perfil é "coordenador" ou "gestor_lote": define qual equipe/lote ele enxerga
     coordenador_id: Mapped[int | None] = mapped_column(
         ForeignKey("coordenadores.id", ondelete="SET NULL", use_alter=True))
+    # obrigatório quando perfil é "tecnico": o cadastro do colaborador; a obra que ele vê é a obra atual dele
+    colaborador_id: Mapped[int | None] = mapped_column(
+        ForeignKey("colaboradores.id", ondelete="SET NULL", use_alter=True))
+    # senha provisória (criada por outra pessoa): a tela pede a troca no primeiro acesso
+    trocar_senha: Mapped[bool] = mapped_column(Boolean, default=False)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
     ultimo_acesso: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     coordenador: Mapped["Coordenador | None"] = relationship(foreign_keys=[coordenador_id])
+    colaborador: Mapped["Colaborador | None"] = relationship(foreign_keys=[colaborador_id])
+
+    @property
+    def eh_tecnico(self) -> bool:
+        return self.perfil == "tecnico"
 
     @property
     def eh_coordenador(self) -> bool:

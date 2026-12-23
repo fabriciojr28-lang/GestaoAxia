@@ -53,7 +53,7 @@ export function ProvedorApp({ children }) {
     const [eu, ops] = await Promise.all([api("/auth/eu"), api("/opcoes")]);
     setUsuario(eu);
     setOpcoes(ops);
-    await recarregarListas();
+    if (eu.perfil !== "tecnico") await recarregarListas(); // o técnico só enxerga a própria obra
   }, [recarregarListas]);
 
   useEffect(() => {
@@ -80,11 +80,12 @@ export function ProvedorApp({ children }) {
     coordenador: ["coordenador", "gestor_lote"].includes(perfil), // dados recortados nas obras de um coordenador
     equipe: perfil === "coordenador", // só a "Minha área"
     lote: perfil === "gestor_lote",
+    tecnico: perfil === "tecnico", // só a obra em que está mobilizado
   };
 
   return (
     <Contexto.Provider
-      value={{ usuario, carregando, opcoes, listas, recarregarListas, entrar, sair, pode: permissoes,
+      value={{ usuario, atualizarUsuario: (d) => setUsuario((u) => ({ ...u, ...d })), carregando, opcoes, listas, recarregarListas, entrar, sair, pode: permissoes,
         engenharia: permissoes.interno ? engenharia : "", setEngenharia, engDe, naEngenharia: permissoes.interno ? naEngenharia : () => true }}
     >
       {children}

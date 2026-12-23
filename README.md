@@ -20,6 +20,7 @@ serve a API e as telas.
 | Editor | Alimenta todas as áreas (sem gestão de usuários) |
 | Coordenador | Vê **só a própria equipe e os próprios ativos**; edita o cadastro dos colaboradores da equipe (e cadastra novos), os dados dos seus ativos (menos nome, código e coordenador) e lança/edita as movimentações |
 | Somente leitura | Consulta tudo, não altera nada |
+| Técnico SST | Vê **só a obra em que está mobilizado** (Minha obra), sem alterar nada. Ver *Perfil técnico* |
 
 Regras importantes:
 - Quem é transferido para uma obra passa para a equipe do coordenador daquela obra.
@@ -184,6 +185,27 @@ perfil "Administrador de lote", e escolha o coordenador do lote.
 - Recebe os e-mails de pendência do coordenador do lote.
 - Não vê os outros lotes, Ações de incidentes, Usuários nem as importações de planilhas gerais (elas
   alimentam todos os lotes e ficam com a equipe interna). Fechar/reabrir o mês continua com o administrador.
+
+## Perfil técnico (Minha obra)
+
+O técnico SST entra com o próprio e-mail e vê uma única tela, **Minha obra**, só para consulta:
+informações gerais do ativo (contrato, local, situação, construtora, gestores, datas de início, energização e
+finalização), os técnicos SST da obra, os **planos de ação** da obra (abertos; os concluídos sob demanda) e as
+próximas visitas do coordenador (Cronograma de visitas, 60 dias). Todas as outras rotas da API recusam o perfil.
+
+- **Quem libera:** o coordenador, em *Minha equipe › coluna Acesso › Liberar acesso* (e-mail + senha inicial).
+  Pelo mesmo botão ("Gerenciar") troca a senha ou **bloqueia** o acesso. A equipe interna faz o mesmo na aba
+  Colaboradores, ou em *Usuários e acessos* com o perfil "Técnico SST" ligado ao colaborador.
+- **Logins de todos de uma vez:** em *Usuários e acessos › Logins dos técnicos*, o administrador informa uma
+  senha padrão, vê a prévia (quem recebe login, quem já tem, quem está sem e-mail corporativo ou com e-mail já
+  usado) e cria um login para cada colaborador **mobilizado** com o e-mail corporativo do EFETIVO. A senha padrão
+  não fica no código nem gravada em claro. Rodar de novo só cria os que faltam.
+- **Senha provisória:** toda senha definida por outra pessoa (lote, coordenador ou administrador) é provisória:
+  no primeiro acesso o técnico é obrigado a criar a própria senha. Depois troca quando quiser pelo ícone de chave.
+- **Qual obra ele vê:** sempre a obra atual do cadastro dele, a mesma que as Movimentações e a Minha equipe
+  atualizam. Não existe vínculo separado: mobilizou ou transferiu o técnico, o acesso muda junto, e a planilha de
+  ativos (coluna Técnicos SST e a aba de equipe da exportação) já conta o técnico na obra nova. Desmobilizado ou
+  sem obra, ele vê o aviso de que não está vinculado a nenhuma obra.
 
 ## Documentos do PRO (arquivamento e aprovação)
 

@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,10 @@ from .models import Usuario
 
 ALGORITMO = "HS256"
 oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+oauth2_opcional = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
+
+# o login de técnico só alcança a própria área (/api/minha-obra), o próprio login e as listas de opções
+ROTAS_DO_TECNICO = {"/api/opcoes"}
 
 
 def gerar_hash(senha: str) -> str:
@@ -101,4 +105,25 @@ def pode_lancar_movimentacao(usuario: Usuario = Depends(usuario_atual)) -> Usuar
 def somente_admin(usuario: Usuario = Depends(usuario_atual)) -> Usuario:
     if usuario.perfil != "admin":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Apenas administradores podem fazer isso.")
+    return usuario
+
+
+def bloquear_tecnico(request: Request, token: str | None = Depends(oauth2_opcional),
+                     db: Session = Depends(get_db)) -> None:
+    """Posto em todas as áreas do sistema: o técnico não passa (a rota confere o resto do acesso).
+    Sem token ou token inválido, deixa a própria rota responder 401."""
+    if not token or request.url.path in ROTAS_DO_TECNICO:
+        return
+    try:
+        payload = jwt.decode(token, get_config().secret_key, algorithms=[ALGORITMO])
+        usuario = db.get(Usuario, int(payload["sub"]))
+    except (jwt.PyJWTError, KeyError, ValueError):
+        return
+    if usuario and usuario.perfil == "tecnico":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Seu perfil de técnico tem acesso apenas à sua obra.")
+
+
+def somente_tecnico(usuario: Usuario = Depends(usuario_atual)) -> Usuario:
+    if usuario.perfil != "tecnico":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Área exclusiva do perfil técnico.")
     return usuario

@@ -40,6 +40,9 @@ class UsuarioOut(Base):
     ativo: bool
     coordenador_id: int | None = None
     coordenador: Ref | None = None
+    colaborador_id: int | None = None
+    colaborador: Ref | None = None
+    trocar_senha: bool = False
     ultimo_acesso: datetime | None = None
 
 
@@ -49,6 +52,7 @@ class UsuarioIn(BaseModel):
     perfil: str
     ativo: bool = True
     coordenador_id: int | None = None
+    colaborador_id: int | None = None
     senha: str | None = Field(default=None, min_length=8, max_length=128)
 
     @field_validator("perfil")
@@ -69,7 +73,28 @@ class UsuarioIn(BaseModel):
             raise ValueError("Escolha o coordenador cujas obras formam o lote deste administrador")
         if self.perfil not in ("coordenador", "gestor_lote"):
             self.coordenador_id = None
+        if self.perfil == "tecnico" and not self.colaborador_id:
+            raise ValueError("Escolha o colaborador (técnico) a quem este login pertence")
+        if self.perfil != "tecnico":
+            self.colaborador_id = None
         return self
+
+
+class AcessosEmLoteIn(BaseModel):
+    """Senha padrão informada na tela (não fica no código); cada técnico troca no primeiro acesso."""
+    senha: str = Field(min_length=8, max_length=128)
+    simular: bool = True
+
+
+class AcessoTecnicoIn(BaseModel):
+    """Login do técnico liberado pelo coordenador na Minha equipe (a senha é obrigatória só ao criar)."""
+    email: EmailStr
+    senha: str | None = Field(default=None, min_length=8, max_length=128)
+
+    @field_validator("senha", mode="before")
+    @classmethod
+    def _senha_vazia(cls, v):
+        return v or None
 
 
 class TrocarSenhaIn(BaseModel):

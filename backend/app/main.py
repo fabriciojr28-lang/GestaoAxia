@@ -4,7 +4,7 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -20,7 +20,8 @@ from . import pendencias
 from .routers import auth, cadastros, fechamento, movimentacoes, painel, pro
 from .routers import pendencias as rotas_pendencias
 from .routers import acoes_incidente, agenda, documentos_pro, importacoes, ocorrencias, planos_acao, programacao, transferencias
-from .security import gerar_hash
+from .routers import tecnico
+from .security import bloquear_tecnico, gerar_hash
 
 
 def garantir_admin() -> None:
@@ -79,10 +80,13 @@ async def erro_validacao(_: Request, exc: RequestValidationError):
     return JSONResponse(status_code=422, content={"detail": "; ".join(mensagens)})
 
 
-for r in (auth.router, cadastros.router, movimentacoes.router, fechamento.router, pro.router, painel.router,
+# o login e a área do técnico ficam fora do bloqueio; todo o resto recusa o perfil técnico
+app.include_router(auth.router)
+app.include_router(tecnico.router)
+for r in (cadastros.router, movimentacoes.router, fechamento.router, pro.router, painel.router,
           rotas_pendencias.router, transferencias.router,
           ocorrencias.router, planos_acao.router, programacao.router, agenda.router, acoes_incidente.router, documentos_pro.router, importacoes.router):
-    app.include_router(r)
+    app.include_router(r, dependencies=[Depends(bloquear_tecnico)])
 
 
 @app.get("/api/saude", include_in_schema=False)

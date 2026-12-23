@@ -5,7 +5,8 @@ import { useApp } from "../contexto";
 import Icone from "./Icone";
 import { Campo, Modal, avisar } from "./ui";
 
-function TrocarSenha({ aberto, aoFechar }) {
+function TrocarSenha({ aberto, aoFechar, obrigatoria }) {
+  const { atualizarUsuario } = useApp();
   const [form, setForm] = useState({ senha_atual: "", senha_nova: "", confirmar: "" });
   const [erro, setErro] = useState("");
   async function enviar(e) {
@@ -14,6 +15,7 @@ function TrocarSenha({ aberto, aoFechar }) {
     try {
       await api("/auth/senha", { method: "POST", body: { senha_atual: form.senha_atual, senha_nova: form.senha_nova } });
       avisar("Senha alterada. Use a nova senha no próximo acesso.");
+      atualizarUsuario({ trocar_senha: false });
       setForm({ senha_atual: "", senha_nova: "", confirmar: "" });
       setErro("");
       aoFechar();
@@ -22,9 +24,11 @@ function TrocarSenha({ aberto, aoFechar }) {
     }
   }
   return (
-    <Modal titulo="Trocar minha senha" aberto={aberto} aoFechar={aoFechar} largura={420}>
+    <Modal titulo={obrigatoria ? "Crie a sua senha" : "Trocar minha senha"} aberto={aberto}
+      aoFechar={obrigatoria ? () => {} : aoFechar} largura={420}>
       <form onSubmit={enviar} className="form-coluna">
-        <Campo rotulo="Senha atual">
+        {obrigatoria && <p className="suave">Você entrou com uma senha provisória. Escolha uma senha só sua para continuar.</p>}
+        <Campo rotulo={obrigatoria ? "Senha provisória (a que você recebeu)" : "Senha atual"}>
           <input type="password" value={form.senha_atual} required autoComplete="current-password"
             onChange={(e) => setForm({ ...form, senha_atual: e.target.value })} />
         </Campo>
@@ -38,7 +42,7 @@ function TrocarSenha({ aberto, aoFechar }) {
         </Campo>
         {erro && <div className="erro-bloco">{erro}</div>}
         <div className="acoes">
-          <button type="button" className="botao" onClick={aoFechar}>Cancelar</button>
+          {!obrigatoria && <button type="button" className="botao" onClick={aoFechar}>Cancelar</button>}
           <button className="botao botao-primario">Salvar nova senha</button>
         </div>
       </form>
@@ -132,7 +136,9 @@ export default function Layout() {
     api("/programacao", { params: { aguardando: true } }).then((l) => setAConfirmar(l.length)).catch(() => {});
   }, [pode.coordenador, local.pathname]);
 
-  const secoes = pode.equipe
+  const secoes = pode.tecnico
+    ? [{ titulo: "Minha área", itens: [{ para: "/", rotulo: "Minha obra", icone: "cadastros", fim: true }] }]
+    : pode.equipe
     ? [{ titulo: "Minha área", itens: [
         { para: "/movimentacoes", rotulo: "Movimentações", icone: "movimentacoes" },
         { para: "/ativos", rotulo: "Meus ativos", icone: "cadastros" },
@@ -166,7 +172,7 @@ export default function Layout() {
         ] },
       ];
 
-  const perfil = pode.lote ? `Adm. do lote · ${usuario.coordenador?.nome || ""}`
+  const perfil = pode.tecnico ? "Técnico SST" : pode.lote ? `Adm. do lote · ${usuario.coordenador?.nome || ""}`
     : usuario.coordenador ? usuario.coordenador.nome : opcoes?.perfis?.[usuario.perfil]?.split(" (")[0];
 
   return (
@@ -226,7 +232,8 @@ export default function Layout() {
         {pode.interno && !SEM_ENGENHARIA.includes(local.pathname) && <BarraEngenharia />}
         <Outlet />
       </main>
-      <TrocarSenha aberto={senhaAberta} aoFechar={() => setSenhaAberta(false)} />
+      <TrocarSenha aberto={senhaAberta || usuario.trocar_senha} obrigatoria={usuario.trocar_senha}
+        aoFechar={() => setSenhaAberta(false)} />
     </div>
   );
 }
