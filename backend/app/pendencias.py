@@ -102,6 +102,20 @@ def _achados(db: Session) -> dict[str, dict]:
             "Abra Evidências PRO › Documentos para ver os arquivos e aprovar ou reprovar.",
             d.coordenador_id, ativo_id=d.ativo_id, registro_pro_id=reg_id)
 
+    # plano de ação atualizado pelo técnico da obra, aguardando o coordenador aprovar
+    for sol in db.scalars(select(m.SolicitacaoPlano).where(m.SolicitacaoPlano.situacao == "PENDENTE")):
+        p = sol.plano
+        if not p:
+            continue
+        status = m.STATUS_PLANO.get(sol.status_proposto, sol.status_proposto)
+        add(f"plano-aprovar:{sol.id}", "PLANO_APROVAR", f"Aprovar plano de ação {p.id_pa} ({status})",
+            f"{sol.solicitante_nome} informou o plano de ação {p.id_pa}"
+            + (f" ({p.tema})" if p.tema else "") + f" como {status}"
+            + (f", concluído em {_br(sol.data_conclusao)}" if sol.data_conclusao else "") + ". "
+            "Abra Plano de Ação para conferir" + (" o print do Obrasoft" if sol.print_salvo else "")
+            + " e aprovar ou recusar.",
+            p.ativo.coordenador_id if p.ativo else sol.coordenador_id, ativo_id=p.ativo_id)
+
     for t in db.scalars(select(m.SolicitacaoTransferencia).where(m.SolicitacaoTransferencia.status == "PENDENTE")):
         origem = t.coordenador_origem.nome if t.coordenador_origem else "outra equipe"
         add(f"transferencia:{t.id}", "TRANSFERENCIA", f"Aprovar transferência de {t.colaborador.nome}",

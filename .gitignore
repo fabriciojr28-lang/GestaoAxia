@@ -26,3 +26,7 @@ frontend/dist/
 
 # Stack real com senhas (copiar para o Portainer)
 stack.portainer.yml
+
+# arquivos enviados pelo sistema (ficam ao lado do banco, no volume /dados)
+documentos_pro/
+prints_plano_acao/

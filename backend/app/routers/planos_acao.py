@@ -7,6 +7,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import models as m
+from .. import pendencias as pend
+from .. import solicitacoes_plano as sp
+from ..escopo import Escopo
 from ..db import get_db
 from ..importar_planos import LigaAtivo
 from ..pendencias import utc
@@ -34,7 +37,7 @@ def _situacao_prazo(p: m.PlanoAcao, hoje: date) -> tuple[str, int]:
     return "No prazo", 0
 
 
-def serializar(p: m.PlanoAcao, hoje: date | None = None) -> dict:
+def serializar(p: m.PlanoAcao, hoje: date | None = None, pendente: m.SolicitacaoPlano | None = None) -> dict:
     hoje = hoje or date.today()
     prazo, atraso = _situacao_prazo(p, hoje)
     coord = p.ativo.coordenador if p.ativo else None
@@ -54,6 +57,9 @@ def serializar(p: m.PlanoAcao, hoje: date | None = None) -> dict:
         "editado_por": p.editado_por.nome if p.editado_por else None,
         "editado_em": utc(p.status_editado_em).isoformat() if p.status_editado_em else None,
         "na_ultima_planilha": p.na_ultima_planilha,
+        "data_conclusao": p.data_conclusao.isoformat() if p.data_conclusao else None,
+        "solicitacao_pendente": {"id": pendente.id, "status_proposto_rotulo": m.STATUS_PLANO.get(pendente.status_proposto, ""),
+                                 "solicitante": pendente.solicitante_nome} if pendente else None,
         "ativo_id": p.ativo_id, "ativo": p.ativo.nome if p.ativo else None,
         "coordenador_id": coord.id if coord else None, "coordenador": coord.nome if coord else None,
     }
@@ -63,7 +69,55 @@ def serializar(p: m.PlanoAcao, hoje: date | None = None) -> dict:
 def listar(u: m.Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     hoje = date.today()
     planos = db.scalars(_visiveis(u).order_by(m.PlanoAcao.data_prazo, m.PlanoAcao.id_pa)).all()
-    return [serializar(p, hoje) for p in planos]
+    pendentes = {x.plano_id: x for x in db.scalars(select(m.SolicitacaoPlano).where(m.SolicitacaoPlano.situacao == "PENDENTE"))}
+    return [serializar(p, hoje, pendentes.get(p.id)) for p in planos]
+
+
+# ---------------------------------------------------------------- atualizações enviadas pelos técnicos
+
+@router.get("/solicitacoes")
+def listar_solicitacoes(situacao: str = "PENDENTE", u: m.Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+    """Atualizações de status enviadas pelos técnicos. Coordenador: só as das obras dele."""
+    consulta = select(m.SolicitacaoPlano).options(
+        selectinload(m.SolicitacaoPlano.plano).selectinload(m.PlanoAcao.ativo).selectinload(m.Ativo.coordenador),
+        selectinload(m.SolicitacaoPlano.decidida_por)).order_by(m.SolicitacaoPlano.criada_em.desc())
+    if situacao:
+        consulta = consulta.where(m.SolicitacaoPlano.situacao == situacao)
+    else:
+        consulta = consulta.where(m.SolicitacaoPlano.situacao != "CANCELADA").limit(300)
+    escopo = Escopo(db, u)
+    lista = [x for x in db.scalars(consulta) if escopo.ok(ativo_id=x.plano.ativo_id if x.plano else x.ativo_id)]
+    return [sp.serializar(x, u, db) for x in lista]
+
+
+class DecisaoIn(BaseModel):
+    aprovado: bool
+    comentario: str = Field("", max_length=2000)
+
+
+@router.post("/solicitacoes/{solicitacao_id}/decidir")
+def decidir_solicitacao(solicitacao_id: int, dados: DecisaoIn, u: m.Usuario = Depends(pode_atualizar_cadastro),
+                        db: Session = Depends(get_db)):
+    """Aprovado: o plano recebe o status (e a data de conclusão) e passa a contar nos dashboards gerais."""
+    s = db.get(m.SolicitacaoPlano, solicitacao_id)
+    if not s or not sp.pode_ver(db, u, s):
+        raise HTTPException(404, "Solicitação não encontrada.")
+    if not sp.pode_decidir(db, u, s):
+        raise HTTPException(403, "Só o coordenador do ativo (ou a equipe interna) aprova esta atualização.")
+    if s.situacao != "PENDENTE":
+        raise HTTPException(409, "Esta atualização já foi decidida ou cancelada.")
+    if not dados.aprovado and len(dados.comentario.strip()) < 3:
+        raise HTTPException(422, "Explique o motivo da recusa para o técnico corrigir.")
+    s.comentario = dados.comentario.strip()
+    if dados.aprovado:
+        sp.aplicar(s, u)
+    else:
+        s.situacao = "RECUSADA"
+        s.decidida_por_id, s.decidida_em = u.id, datetime.now(timezone.utc)
+    db.commit()
+    pend.atualizar_agora(db)
+    db.refresh(s)
+    return sp.serializar(s, u, db)
 
 
 class StatusIn(BaseModel):

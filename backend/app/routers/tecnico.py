@@ -5,12 +5,18 @@ atualizam e que conta como técnico SST do ativo na planilha de ativos. Não há
 mudou a obra do técnico, muda o que ele enxerga.
 """
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+import uuid
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import models as m
+from .. import pendencias as pend
+from .. import solicitacoes_plano as sp
 from ..db import get_db
 from ..escopo import Escopo
 from ..auditoria import foto, registrar
@@ -40,6 +46,7 @@ def minha_obra(u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(ge
         m.Colaborador.ativo_atual_id == a.id, m.Colaborador.situacao != "DESMOBILIZADO").order_by(m.Colaborador.nome)).all()
     planos = db.scalars(select(m.PlanoAcao).where(m.PlanoAcao.ativo_id == a.id)).all()
     planos = sorted(planos, key=lambda p: (m.ORDEM_STATUS_PLANO.get(p.status, 9), p.data_prazo or date.max, p.id_pa))
+    solicitacoes = sp.ultimas_por_plano(db, (p.id for p in planos))
     hoje = date.today()
     visitas = db.scalars(select(m.AgendaCoordenador).where(
         m.AgendaCoordenador.ativo_id == a.id, m.AgendaCoordenador.tipo == "VISITA",
@@ -70,7 +77,8 @@ def minha_obra(u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(ge
             "responsaveis_copia": p.responsaveis_copia,
             "fora_do_prazo": p.status != "CONCLUIDO" and bool(p.data_prazo) and p.data_prazo < hoje,
             "dias_atraso": (hoje - p.data_prazo).days if p.status != "CONCLUIDO" and p.data_prazo and p.data_prazo < hoje else 0,
-            "atualizado_em": p.status_editado_em,
+            "atualizado_em": p.status_editado_em, "data_conclusao": p.data_conclusao,
+            "solicitacao": sp.serializar(solicitacoes[p.id]) if p.id in solicitacoes else None,
         } for p in planos],
         "visitas": [{"data_inicio": v.data_inicio, "data_fim": v.data_fim, "observacoes": v.observacoes} for v in visitas],
         "pendencias": [{
@@ -137,6 +145,120 @@ def atualizar_meus_dados(dados: MeusDadosIn, u: m.Usuario = Depends(somente_tecn
     registrar(db, u, c, antes)
     db.commit()
     return _meus_dados_out(c)
+
+
+# ---------------------------------------------------------------- plano de ação: atualização pelo técnico
+
+def _plano_da_obra(db: Session, u: m.Usuario, plano_id: int) -> m.PlanoAcao:
+    a = obra_do_tecnico(u)
+    p = db.get(m.PlanoAcao, plano_id)
+    if not a or not p or p.ativo_id != a.id:
+        raise HTTPException(404, "Plano de ação não encontrado na sua obra.")
+    return p
+
+
+@router.post("/minha-obra/planos/{plano_id}/solicitacao", status_code=201)
+async def solicitar_status_plano(
+    plano_id: int, tarefas: BackgroundTasks,
+    status: str = Form(...), data_conclusao: date | None = Form(None), andamento: str = Form("", max_length=4000),
+    print_obrasoft: UploadFile | None = File(None),
+    u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(get_db),
+):
+    """O técnico propõe o novo status do plano. Só vale depois que o coordenador aprova.
+    Para concluir: data de conclusão e print da tela do Obrasoft obrigatórios."""
+    p = _plano_da_obra(db, u, plano_id)
+    if status not in sp.STATUS_DO_TECNICO:
+        raise HTTPException(422, "Status inválido.")
+    andamento = andamento.strip()
+    pendente = sp.pendente_do_plano(db, p.id)
+    if pendente and pendente.solicitante_id != u.id:
+        raise HTTPException(409, f"{pendente.solicitante_nome} já enviou uma atualização deste plano, "
+                                 "que aguarda o coordenador. Espere a decisão para enviar outra.")
+    arquivo = print_obrasoft if print_obrasoft and print_obrasoft.filename else None
+    if status == "CONCLUIDO":
+        if not data_conclusao:
+            raise HTTPException(422, "Informe a data da conclusão do plano de ação.")
+        if data_conclusao > date.today():
+            raise HTTPException(422, "A data da conclusão não pode ser no futuro.")
+        if p.data_registro and data_conclusao < p.data_registro:
+            raise HTTPException(422, "A data da conclusão é anterior ao registro do plano.")
+        if not arquivo and not (pendente and pendente.print_salvo):
+            raise HTTPException(422, "Anexe o print da tela do Obrasoft com o plano concluído.")
+    else:
+        data_conclusao = None
+        if status == p.status and not andamento and not arquivo:
+            raise HTTPException(422, "Nada mudou: escolha outro status ou escreva o andamento.")
+
+    conteudo, extensao = b"", ""
+    if arquivo:
+        extensao = Path(arquivo.filename).suffix.lower()
+        if extensao not in sp.EXTENSOES_PRINT:
+            raise HTTPException(422, "O print precisa ser uma imagem (PNG, JPG ou WEBP).")
+        conteudo = await arquivo.read()
+        if len(conteudo) > sp.TAMANHO_MAXIMO_PRINT:
+            raise HTTPException(413, "O print passou de 10 MB. Recorte a imagem ou salve em JPG.")
+        if not conteudo:
+            raise HTTPException(422, "O arquivo do print está vazio.")
+
+    s = pendente or m.SolicitacaoPlano(plano_id=p.id, solicitante_id=u.id, situacao="PENDENTE")
+    print_antigo = s.print_salvo if arquivo else ""
+    s.ativo_id = p.ativo_id
+    s.coordenador_id = p.ativo.coordenador_id if p.ativo else None
+    s.solicitante_nome = u.colaborador.nome if u.colaborador else u.nome
+    s.status_proposto, s.data_conclusao, s.andamento = status, data_conclusao, andamento
+    s.criada_em = datetime.now(timezone.utc)
+    if arquivo:
+        s.print_salvo = f"{uuid.uuid4().hex}{extensao}"
+        s.print_nome = Path(arquivo.filename).name[:255]
+        s.print_tipo = sp.EXTENSOES_PRINT[extensao]
+        s.print_tamanho = len(conteudo)
+        (sp.pasta_prints() / s.print_salvo).write_bytes(conteudo)
+    if pendente is None:
+        db.add(s)
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        if arquivo:
+            (sp.pasta_prints() / s.print_salvo).unlink(missing_ok=True)
+        raise
+    if print_antigo:
+        (sp.pasta_prints() / print_antigo).unlink(missing_ok=True)
+    db.refresh(s)
+    pend.atualizar_agora(db)
+    if s.coordenador_id:
+        tarefas.add_task(
+            pend.notificar_coordenador, s.coordenador_id, f"Plano de ação {p.id_pa}: atualização para aprovar",
+            f"{s.solicitante_nome} (técnico da obra {p.ativo.nome}) informou o plano de ação {p.id_pa} como "
+            f"{m.STATUS_PLANO[status]}"
+            + (f", concluído em {data_conclusao:%d/%m/%Y}" if data_conclusao else "")
+            + ". Abra Plano de Ação para conferir" + (" o print do Obrasoft" if s.print_salvo else "")
+            + " e aprovar ou recusar.", "plano-acao", "Abrir Plano de Ação")
+    return sp.serializar(s)
+
+
+@router.delete("/minha-obra/planos/{plano_id}/solicitacao", status_code=204)
+def cancelar_solicitacao_plano(plano_id: int, u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(get_db)):
+    p = _plano_da_obra(db, u, plano_id)
+    s = sp.pendente_do_plano(db, p.id)
+    if not s or s.solicitante_id != u.id:
+        raise HTTPException(404, "Você não tem atualização aguardando aprovação neste plano.")
+    s.situacao = "CANCELADA"
+    s.decidida_em = datetime.now(timezone.utc)
+    db.commit()
+    pend.atualizar_agora(db)
+
+
+@router.get("/solicitacoes-plano/{solicitacao_id}/print")
+def ver_print(solicitacao_id: int, u: m.Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+    """O print do Obrasoft: para o técnico que enviou (e os da mesma obra), o coordenador do ativo e a equipe interna."""
+    s = db.get(m.SolicitacaoPlano, solicitacao_id)
+    if not s or not s.print_salvo or not sp.pode_ver(db, u, s):
+        raise HTTPException(404, "Print não encontrado.")
+    caminho = sp.pasta_prints() / s.print_salvo
+    if not caminho.is_file():
+        raise HTTPException(410, "O arquivo do print não está mais no servidor.")
+    return FileResponse(caminho, media_type=s.print_tipo or "image/png", filename=s.print_nome or caminho.name)
 
 
 # ---------------------------------------------------------------- histórico de alterações

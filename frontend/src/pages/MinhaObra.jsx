@@ -3,6 +3,7 @@ import { api } from "../api";
 import { Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, useDados } from "../components/ui";
 import { Barras, Indicador, SeletorVisao, contar, useVisao } from "../components/Graficos";
 import { useApp } from "../contexto";
+import { AtualizarPlano } from "../components/PlanoTecnico";
 import { dataBR, hojeISO, num, pct } from "../util";
 
 const COR_OBRA = { EM_ANDAMENTO: "verde", RETIRADA_PENDENCIA: "amarela", PARALISADA: "vermelha", A_INICIAR: "azul", FINALIZADO: "neutra" };
@@ -261,7 +262,7 @@ function AbaAtivo({ dados, opcoes, aoMudar, irPara }) {
 
 const PLANO_VAZIO = { status: "ABERTOS", criticidade: "", faixa: "", tema: "", contratada: "", busca: "" };
 
-function AbaPlanos({ planos }) {
+function AbaPlanos({ planos, aoMudar }) {
   const [visao, setVisao] = useVisao("tecnico_planos", "dashboard");
   const [f, setF] = useState(PLANO_VAZIO);
   const [aberta, setAberta] = useState(null);
@@ -281,18 +282,21 @@ function AbaPlanos({ planos }) {
   const vencem = abertos.filter((p) => p.data_prazo && p.data_prazo >= hoje && p.data_prazo <= semana);
   const temFiltro = JSON.stringify({ ...f, busca: "" }) !== JSON.stringify({ ...PLANO_VAZIO, busca: "" });
   const temas = new Set(filtrados.map((p) => p.tema).filter(Boolean)).size;
+  const aguardando = planos.filter((p) => p.solicitacao?.situacao === "PENDENTE").length;
 
   if (!planos.length) return <Vazio>Nenhum plano de ação registrado nesta obra.</Vazio>;
   return (
     <>
       <div className="indicadores indicadores-6">
-        <Indicador rotulo="Em aberto" valor={num(abertos.length)} detalhe={`${num(abertos.filter((p) => p.status === "EXECUCAO").length)} em execução`} />
+        <Indicador rotulo="Em aberto" valor={num(abertos.length)}
+          detalhe={`${num(abertos.filter((p) => p.status === "EXECUCAO").length)} em execução · ${num(abertos.filter((p) => p.status === "VERIFICACAO").length)} em verificação`} />
         <Indicador rotulo="Fora do prazo" valor={num(fora.length)} destaque={fora.length ? "vermelha" : "verde"}
           detalhe={abertos.length ? `${Math.round((fora.length / abertos.length) * 100)}% dos abertos` : null} />
         <Indicador rotulo="Criticidade alta" valor={num(abertos.filter((p) => p.criticidade === "Alto").length)}
           destaque={abertos.some((p) => p.criticidade === "Alto") ? "laranja" : ""} detalhe="em aberto" />
         <Indicador rotulo="Vencem em 7 dias" valor={num(vencem.length)} destaque={vencem.length ? "amarela" : ""} />
-        <Indicador rotulo="Em verificação" valor={num(abertos.filter((p) => p.status === "VERIFICACAO").length)} />
+        <Indicador rotulo="Aguardando o coordenador" valor={num(aguardando)} destaque={aguardando ? "amarela" : ""}
+          detalhe="atualizações enviadas por você e a equipe" />
         <Indicador rotulo="Concluídos" valor={num(planos.length - abertos.length)} destaque="verde" detalhe={`de ${num(planos.length)} no total`} />
       </div>
 
@@ -339,7 +343,7 @@ function AbaPlanos({ planos }) {
         </div>
       ) : !naLista.length ? <Vazio>Nenhum plano com estes filtros.</Vazio> : (
         <div className="tabela-caixa">
-          <p className="chip-total">{naLista.length} plano(s) · toque numa linha para ver a descrição completa</p>
+          <p className="chip-total">{naLista.length} plano(s) · toque numa linha para ver a descrição completa e atualizar o status</p>
           <table className="tabela">
             <thead><tr><th>ID P.A</th><th>Tema / descrição</th><th>Criticidade</th><th>Prazo</th><th>Status</th><th>Contratada</th></tr></thead>
             <tbody>
@@ -351,7 +355,9 @@ function AbaPlanos({ planos }) {
                     <td>{p.criticidade && <Etiqueta tipo={COR_CRITICIDADE[p.criticidade]}>{p.criticidade}</Etiqueta>}</td>
                     <td className="nowrap">{p.data_prazo ? dataBR(p.data_prazo) : "—"}
                       {p.dias_atraso > 0 && <div><Etiqueta tipo="vermelha">⚠ {p.dias_atraso} dia(s) de atraso</Etiqueta></div>}</td>
-                    <td><Etiqueta tipo={COR_STATUS[p.status]}>{p.status_rotulo}</Etiqueta></td>
+                    <td><Etiqueta tipo={COR_STATUS[p.status]}>{p.status_rotulo}</Etiqueta>
+                      {p.solicitacao?.situacao === "PENDENTE" && <div><Etiqueta tipo="amarela">⏳ {p.solicitacao.status_proposto_rotulo} · aguardando aprovação</Etiqueta></div>}
+                      {p.solicitacao?.situacao === "RECUSADA" && <div><Etiqueta tipo="vermelha">atualização recusada</Etiqueta></div>}</td>
                     <td className="suave">{p.contratada || "—"}</td>
                   </tr>
                   {aberta === p.id && (
@@ -369,11 +375,12 @@ function AbaPlanos({ planos }) {
                           <div className="suave pequeno plano-meta">
                             {[["Registro", dataBR(p.data_registro)], ["Origem", p.origem], ["Área", p.area_avaliada],
                               ["Executor", p.executor], ["Verificador", p.verificador], ["Cópia", p.responsaveis_copia],
-                              ["Finalizado em", dataBR(p.data_finalizado)],
+                              ["Finalizado em", dataBR(p.data_conclusao || p.data_finalizado)],
                               ["Atualizado no sistema", p.atualizado_em && dataHora(p.atualizado_em)]]
                               .filter(([, v]) => v).map(([k, v]) => <div key={k}><strong>{k}:</strong> {v}</div>)}
                           </div>
                         </div>
+                        <AtualizarPlano p={p} aoMudar={aoMudar} />
                       </td>
                     </tr>
                   )}
@@ -742,7 +749,7 @@ export default function MinhaObra() {
         ))}
       </nav>
       {abaAtual === "ativo" && a && <AbaAtivo dados={dados} opcoes={opcoes} aoMudar={mudou} irPara={irPara} />}
-      {abaAtual === "planos" && <AbaPlanos planos={dados.planos} />}
+      {abaAtual === "planos" && <AbaPlanos planos={dados.planos} aoMudar={mudou} />}
       {abaAtual === "pro" && <AbaPro registros={pro} opcoes={opcoes} />}
       {abaAtual === "pendencias" && <AbaPendencias pendencias={pendencias} resolvidas={dados.pendencias_resolvidas_90d || 0} />}
       {abaAtual === "dados" && <MeusDados opcoes={opcoes} aoMudar={mudou} />}

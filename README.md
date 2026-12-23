@@ -189,10 +189,17 @@ perfil "Administrador de lote", e escolha o coordenador do lote.
 ## Perfil técnico (Minha obra)
 
 O técnico SST entra com o próprio e-mail e vê uma única tela, **Minha obra**, com abas:
-- **Visão geral:** informações do ativo (contrato, local, situação, construtora, gestores, datas de início,
-  energização e finalização), técnicos SST da obra e próximas visitas do coordenador (60 dias).
-  O **efetivo da obra** ele mesmo atualiza ("Atualizar efetivo").
-- **Planos de ação**, **Pendências** (abertas) e **PRO** — só do ativo dele, para consulta.
+- **Ativo:** resumo (efetivo, planos, PRO, pendências), dados do ativo, contatos, técnicos SST da obra e
+  próximas visitas do coordenador (60 dias). O **efetivo da obra** ele mesmo atualiza ("Atualizar efetivo").
+- **Planos de ação**, **PRO** e **Pendências** — só do ativo dele, cada um com dashboard e lista.
+- **Atualizar plano de ação:** no detalhe do plano, o técnico envia o novo status (Execução, Verificação ou
+  Concluído). Para **concluir**, informa a **data da conclusão** e anexa o **print da tela do Obrasoft** (PNG, JPG
+  ou WEBP até 10 MB; dá para colar com Ctrl+V). O envio vira uma **solicitação para o coordenador do ativo**
+  (e-mail + pendência "Plano de ação a aprovar" + card em *Plano de Ação*), que confere o print e aprova ou recusa
+  com motivo. **Nada muda no plano nem nos dashboards gerais antes da aprovação.** Aprovado, o plano fica
+  "atualizado no sistema" (a planilha do dia seguinte não desfaz) e a data de conclusão vai para o campo próprio
+  `data_conclusao` (a planilha também não mexe nele). Os prints ficam em `prints_plano_acao/`, ao lado do banco
+  (volume `/dados`). Enquanto aguarda, o técnico pode corrigir ou cancelar o envio.
 - **Meus dados:** edita telefones, e-mail pessoal, estado e cidade de origem. Nome, CPF, matrícula, função,
   e-mail corporativo, situação, coordenador e obra só aparecem (vêm do RH/coordenador).
 - **Minhas alterações:** tudo o que ele alterou, com data, hora, antes e depois.

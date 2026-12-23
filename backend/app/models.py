@@ -139,6 +139,7 @@ CATEGORIAS_PENDENCIA = {
     "COLABORADOR_CADASTRO": "Cadastro de colaborador",
     "PRO_DOCUMENTOS": "Evidências PRO",
     "PRO_APROVAR": "Documento PRO a aprovar",
+    "PLANO_APROVAR": "Plano de ação a aprovar",
     "TRANSFERENCIA": "Transferência a aprovar",
     "FOLGA_CONFIRMAR": "Confirmar saída (folga/férias)",
     "FOLGA_ATUALIZAR": "Atualizar folga/férias",
@@ -655,9 +656,45 @@ class PlanoAcao(Base):
     na_ultima_planilha: Mapped[bool] = mapped_column(Boolean, default=True)
     importado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
     atualizado_planilha_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+    # conclusão informada pelo técnico e aprovada pelo coordenador (a planilha não mexe neste campo)
+    data_conclusao: Mapped[date | None] = mapped_column(Date)
 
     ativo: Mapped[Ativo | None] = relationship()
     editado_por: Mapped["Usuario | None"] = relationship()
+
+
+SITUACOES_SOLICITACAO_PLANO = {"PENDENTE": "Aguardando aprovação", "APROVADA": "Aprovada", "RECUSADA": "Recusada",
+                               "CANCELADA": "Cancelada"}
+
+
+class SolicitacaoPlano(Base):
+    """Atualização de status de um plano de ação feita pelo técnico da obra. Só vale (e só chega aos dashboards
+    gerais) depois que o coordenador do ativo aprova. Para concluir, o técnico informa a data e anexa o print do Obrasoft."""
+
+    __tablename__ = "solicitacoes_plano"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    plano_id: Mapped[int] = mapped_column(ForeignKey("planos_acao.id", ondelete="CASCADE"), index=True)
+    ativo_id: Mapped[int | None] = mapped_column(ForeignKey("ativos.id", ondelete="SET NULL"), index=True)
+    coordenador_id: Mapped[int | None] = mapped_column(ForeignKey("coordenadores.id", ondelete="SET NULL"), index=True)
+    solicitante_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
+    solicitante_nome: Mapped[str] = mapped_column(String(150), default="")
+    status_proposto: Mapped[str] = mapped_column(String(12))
+    data_conclusao: Mapped[date | None] = mapped_column(Date)
+    andamento: Mapped[str] = mapped_column(Text, default="")
+    print_nome: Mapped[str] = mapped_column(String(255), default="")
+    print_salvo: Mapped[str] = mapped_column(String(80), default="")
+    print_tipo: Mapped[str] = mapped_column(String(120), default="")
+    print_tamanho: Mapped[int] = mapped_column(Integer, default=0)
+    situacao: Mapped[str] = mapped_column(String(12), default="PENDENTE", index=True)
+    criada_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+    decidida_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
+    decidida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    comentario: Mapped[str] = mapped_column(Text, default="")
+
+    plano: Mapped[PlanoAcao] = relationship()
+    ativo: Mapped[Ativo | None] = relationship()
+    decidida_por: Mapped["Usuario | None"] = relationship(foreign_keys=[decidida_por_id])
 
 
 class VinculoProjeto(Base):

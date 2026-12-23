@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { api } from "../api";
 import { PainelImportacao } from "../components/Importar";
+import { SolicitacoesTecnicos } from "../components/PlanoTecnico";
 import { Busca, Campo, Carregando, Erro, Etiqueta, Selecao, Vazio, avisar, useDados } from "../components/ui";
 import { useApp } from "../contexto";
 import { SeletorVisao, useVisao } from "../components/Graficos";
@@ -216,6 +217,7 @@ export default function PlanoAcao() {
         </>
       )}
 
+      <SolicitacoesTecnicos aoDecidir={recarregar} />
       <SeletorVisao visao={visao} aoMudar={setVisao} />
       <div className="filtros">
         <Campo rotulo="Status"><Selecao valor={status} aoMudar={setStatus} opcoes={FILTRO_STATUS} vazio={null} /></Campo>
@@ -322,6 +324,7 @@ export default function PlanoAcao() {
                         <td>
                           <Etiqueta tipo={COR_STATUS[p.status]}>{p.status_rotulo}</Etiqueta>
                           {p.editado_por && <div className="suave pequeno" title={`Por ${p.editado_por} em ${new Date(p.editado_em).toLocaleString("pt-BR")}`}>atualizado no sistema</div>}
+                          {p.solicitacao_pendente && <div><Etiqueta tipo="amarela" titulo={`Enviado por ${p.solicitacao_pendente.solicitante}`}>⏳ técnico: {p.solicitacao_pendente.status_proposto_rotulo}</Etiqueta></div>}
                         </td>
                         <td className="suave">{p.coordenador || "—"}</td>
                       </tr>
@@ -340,6 +343,7 @@ export default function PlanoAcao() {
                                 {[["Registro", dataBR(p.data_registro)], ["Origem", p.origem], ["Contratada", p.contratada],
                                   ["Executor", p.executor], ["Verificador", p.verificador], ["Cópia", p.responsaveis_copia],
                                   ["Área", p.area_avaliada], ["Status na planilha", p.status_planilha],
+                                  ["Concluído em (sistema)", dataBR(p.data_conclusao)],
                                   ["Na última planilha", p.na_ultima_planilha ? "sim" : "não (saiu da lista de abertos)"],
                                   ["Atualizado no sistema", p.editado_por && `${p.editado_por} · ${new Date(p.editado_em).toLocaleString("pt-BR")}`]]
                                   .filter(([, v]) => v).map(([k, v]) => <div key={k}><strong>{k}:</strong> {v}</div>)}
