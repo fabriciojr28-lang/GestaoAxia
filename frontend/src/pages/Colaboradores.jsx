@@ -101,7 +101,7 @@ export function FormColaborador({ inicial, aoSalvar, aoFechar, somenteLeitura })
             <Selecao valor={form.coordenador_id} aoMudar={muda("coordenador_id")} opcoes={listas.coordenadores}
               vazio="Sem coordenador" desabilitado={somenteLeitura || Boolean(meu)} />
           </Campo>
-          <Campo rotulo="Ativo / obra atual" dica={meu ? "Só os seus ativos — para outra equipe, use a transferência"
+          <Campo rotulo="Ativo / obra principal" dica={meu ? "Só os seus ativos — para outra equipe, use a transferência"
             : "Muda sozinho quando há mobilização ou transferência"}>
             {somenteLeitura ? texto("_ativo", { value: listas.ativos.find((a) => String(a.id) === form.ativo_atual_id)?.nome || "" })
               : <Busca valor={form.ativo_atual_id} aoMudar={muda("ativo_atual_id")} itens={ativosPermitidos} />}
@@ -134,6 +134,69 @@ export function FormColaborador({ inicial, aoSalvar, aoFechar, somenteLeitura })
         </form>
       )}
     </>
+  );
+}
+
+/** Ativos adicionais de quem atende mais de uma obra. A principal continua sendo a do cadastro/movimentações. */
+function VincularAtivos({ colaborador: c, aoFechar, aoSalvar }) {
+  const { listas, pode, usuario } = useApp();
+  const [marcados, setMarcados] = useState(() => new Set(c.ativos_extras.map((a) => a.id)));
+  const [busca, setBusca] = useState("");
+  const [erro, setErro] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  const jaVinculados = new Set(c.ativos_extras.map((a) => a.id));
+  const donoPrincipal = listas.ativos.find((a) => a.id === c.ativo_atual_id)?.coordenador_id;
+  const equipe = pode.coordenador ? [usuario.coordenador_id] : [c.coordenador_id, donoPrincipal].filter(Boolean);
+  const disponiveis = listas.ativos.filter((a) => a.id !== c.ativo_atual_id && equipe.includes(a.coordenador_id)
+    && (a.em_uso || jaVinculados.has(a.id)));
+  const termo = busca.trim().toLowerCase();
+  const visiveis = disponiveis.filter((a) => !termo || `${a.nome} ${a.municipio} ${a.uf}`.toLowerCase().includes(termo));
+  const alternar = (id) => setMarcados((s) => {
+    const n = new Set(s);
+    if (!n.delete(id)) n.add(id);
+    return n;
+  });
+
+  async function salvar(e) {
+    e.preventDefault();
+    setSalvando(true);
+    try {
+      await api(`/colaboradores/${c.id}/ativos`, { method: "PUT", body: { ativos_ids: [...marcados] } });
+      avisar("Ativos do técnico atualizados.");
+      aoSalvar();
+    } catch (err) {
+      setErro(err.message);
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  if (!c.ativo_atual) {
+    return <Vazio>{c.nome} está sem ativo / obra principal. Defina primeiro em “Editar” e depois vincule os outros ativos.</Vazio>;
+  }
+  return (
+    <form onSubmit={salvar} className="form-coluna">
+      <p><span className="forte">{c.nome}</span><span className="suave"> · obra principal: {c.ativo_atual.nome}</span></p>
+      <p className="suave">Marque os outros ativos da equipe que ele(a) também atende. O técnico passa a ver e atualizar todos na
+        “Minha obra” e conta como técnico SST em cada um. As movimentações e o fechamento mensal seguem a obra principal.</p>
+      {disponiveis.length > 8 && (
+        <Campo rotulo="Buscar ativo"><input type="search" value={busca} placeholder="Nome ou cidade…" onChange={(e) => setBusca(e.target.value)} /></Campo>
+      )}
+      <div className="lista-vinculos">
+        {!visiveis.length && <p className="suave">{disponiveis.length ? "Nenhum ativo com esta busca." : "Não há outro ativo em uso nesta equipe."}</p>}
+        {visiveis.map((a) => (
+          <label key={a.id} className="check">
+            <input type="checkbox" checked={marcados.has(a.id)} onChange={() => alternar(a.id)} />
+            <span>{a.nome}<span className="suave pequeno"> {[a.municipio, a.uf].filter(Boolean).join(" / ")}</span></span>
+          </label>
+        ))}
+      </div>
+      <Erro>{erro}</Erro>
+      <div className="acoes">
+        <button type="button" className="botao" onClick={aoFechar}>Cancelar</button>
+        <button className="botao botao-primario" disabled={salvando}>{salvando ? "Salvando…" : "Salvar vínculos"}</button>
+      </div>
+    </form>
   );
 }
 
@@ -171,6 +234,7 @@ function FormAcesso({ colaborador, acesso, aoFechar, aoSalvar }) {
         Com o login, o técnico vê só a obra em que está mobilizado: informações gerais do ativo, técnicos SST da obra,
         planos de ação e as próximas visitas do coordenador. A obra acompanha o cadastro dele: ao registrar a mobilização ou mudar
         o ativo em Movimentações ou aqui na equipe, o acesso muda junto, e a planilha de ativos já conta o técnico na obra nova.
+        Se ele atende mais de um ativo, use “Vincular ativos” na lista: ele escolhe na tela qual quer ver.
       </p>
       <p><span className="forte">{colaborador.nome}</span>{colaborador.ativo_atual
         ? <span className="suave"> · obra atual: {colaborador.ativo_atual.nome}</span>
@@ -206,6 +270,7 @@ export default function Colaboradores() {
   const { dados: listaAcessos, recarregar: recarregarAcessos } = useDados(podeAlterar ? "/acessos-tecnicos" : null);
   const acessos = Object.fromEntries((listaAcessos || []).map((x) => [x.colaborador_id, x]));
   const [liberando, setLiberando] = useState(null);
+  const [vinculandoAtivos, setVinculandoAtivos] = useState(null);
   const [visao, setVisao] = useVisao("colaboradores", "dashboard");
   const muda = (campo) => (v) => setFiltros((f) => ({ ...f, [campo]: v }));
   const [vinculando, setVinculando] = useState(false);
@@ -308,7 +373,13 @@ export default function Colaboradores() {
                 <tr key={c.id}>
                   <td className="forte">{c.nome}</td>
                   <td><Etiqueta tipo={COR_SITUACAO[c.situacao]}>{opcoes.situacoes_colaborador[c.situacao]}</Etiqueta></td>
-                  <td>{c.ativo_atual?.nome || "—"}</td>
+                  <td>
+                    {c.ativo_atual?.nome || "—"}
+                    {c.ativos_extras.map((a) => <div key={a.id} className="suave pequeno">+ {a.nome}</div>)}
+                    {podeAlterar && c.situacao !== "DESMOBILIZADO" && (
+                      <div><button className="botao botao-pequeno" onClick={() => setVinculandoAtivos(c)}>Vincular ativos</button></div>
+                    )}
+                  </td>
                   <td>{c.coordenador?.nome || "—"}</td>
                   <td className="suave">{c.funcao}</td>
                   <td>{c.matricula}</td>
@@ -341,6 +412,13 @@ export default function Colaboradores() {
           </table>
         </div>
       )}
+
+      <Modal titulo="Vincular a mais de um ativo" aberto={Boolean(vinculandoAtivos)} aoFechar={() => setVinculandoAtivos(null)} largura={560}>
+        {vinculandoAtivos && (
+          <VincularAtivos colaborador={vinculandoAtivos} aoFechar={() => setVinculandoAtivos(null)}
+            aoSalvar={() => { setVinculandoAtivos(null); recarregar(); }} />
+        )}
+      </Modal>
 
       <Modal titulo="Acesso do técnico ao sistema" aberto={Boolean(liberando)} aoFechar={() => setLiberando(null)} largura={560}>
         {liberando && (

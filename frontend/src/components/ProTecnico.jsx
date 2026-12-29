@@ -13,7 +13,7 @@ const ROTA_ARQUIVOS = "/minha-obra/pro/documentos";
 const COR_APROVACAO = { AGUARDANDO: "amarela", REPROVADO: "vermelha" };
 
 /** alvo: {} = PRO novo; { novo } = corrigir um que ainda não foi aprovado; { registro } = documentos de um da base. */
-function FormProTecnico({ alvo, aoFechar, aoEnviar }) {
+function FormProTecnico({ alvo, ativoId, aoFechar, aoEnviar }) {
   const { novo, registro } = alvo;
   const editaDados = !registro;
   const contratadas = useDados(editaDados ? "/minha-obra/pro/contratadas" : null);
@@ -32,6 +32,7 @@ function FormProTecnico({ alvo, aoFechar, aoEnviar }) {
     e.preventDefault();
     if (!enviados && !novo) return setErro("Anexe ao menos um documento (ou marque o que não se aplica).");
     const corpo = new FormData();
+    corpo.append("ativo_id", ativoId);
     corpo.append("data_documento", form.data);
     if (novo || registro) corpo.append("registro_pro_id", (novo || registro).id);
     if (editaDados) {
@@ -91,11 +92,11 @@ function FormProTecnico({ alvo, aoFechar, aoEnviar }) {
   );
 }
 
-export function ModalProTecnico({ alvo, aoFechar, aoEnviar }) {
+export function ModalProTecnico({ alvo, ativoId, aoFechar, aoEnviar }) {
   const titulo = alvo?.registro ? "Enviar documentos do PRO" : alvo?.novo ? "Corrigir / completar PRO" : "Novo PRO";
   return (
     <Modal titulo={titulo} aberto={Boolean(alvo)} aoFechar={aoFechar} largura={820}>
-      {alvo && <FormProTecnico alvo={alvo} aoFechar={aoFechar} aoEnviar={aoEnviar} />}
+      {alvo && <FormProTecnico alvo={alvo} ativoId={ativoId} aoFechar={aoFechar} aoEnviar={aoEnviar} />}
     </Modal>
   );
 }

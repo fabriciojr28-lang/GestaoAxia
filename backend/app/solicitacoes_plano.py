@@ -48,7 +48,7 @@ def pode_ver(db: Session, u: m.Usuario, s: m.SolicitacaoPlano) -> bool:
     ativo_id = s.plano.ativo_id if s.plano else s.ativo_id
     if u.eh_tecnico:
         c = u.colaborador
-        return s.solicitante_id == u.id or bool(c and c.situacao != "DESMOBILIZADO" and c.ativo_atual_id == ativo_id)
+        return s.solicitante_id == u.id or bool(c and any(a.id == ativo_id for a in c.ativos_vinculados))
     return Escopo(db, u).ok(ativo_id=ativo_id)
 
 

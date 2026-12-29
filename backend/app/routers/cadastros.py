@@ -7,11 +7,12 @@ from .. import models as m
 from ..auditoria import foto, registrar as registrar_alteracoes
 from ..db import get_db
 from ..schemas import (
+    AtivosExtrasIn,
     AtivoIn, AtivoOut, ColaboradorIn, ColaboradorOut, ContratadaIn, ContratadaOut,
     CoordenadorIn, CoordenadorOut, MovimentacaoOut,
 )
 from ..security import editor_ou_lote, interno_ou_lote, pode_atualizar_cadastro, pode_editar, somente_admin, usuario_atual
-from ..servicos import aplicar_nome, na_equipe, na_equipe_sql, salvar
+from ..servicos import aplicar_nome, limpar_ativos_extras, na_equipe, na_equipe_sql, salvar
 from ..texto import chave_busca
 from .movimentacoes import serializar as serializar_mov
 
@@ -88,16 +89,18 @@ def resumo_ativos(db: Session, coordenador_id: int | None = None) -> list[dict]:
         consulta = consulta.where(m.Ativo.coordenador_id == coordenador_id)
     ativos = db.scalars(consulta).all()
     ids = [a.id for a in ativos]
-    equipe = dict(db.execute(
-        select(m.Colaborador.ativo_atual_id, func.count())
-        .where(m.Colaborador.ativo_atual_id.in_(ids), m.Colaborador.situacao != "DESMOBILIZADO")
-        .group_by(m.Colaborador.ativo_atual_id)).all())
+    equipe: dict[int, list[int]] = {}  # quem atende mais de um ativo aparece em cada um
+    for c in db.scalars(select(m.Colaborador).where(m.Colaborador.situacao != "DESMOBILIZADO")):
+        for a in c.ativos_vinculados:
+            equipe.setdefault(a.id, []).append(c.id)
     abertas = dict(db.execute(
         select(m.Pendencia.ativo_id, func.count())
         .where(m.Pendencia.ativo_id.in_(ids), m.Pendencia.status == "ABERTA")
         .group_by(m.Pendencia.ativo_id)).all())
     return [{**AtivoOut.model_validate(a).model_dump(mode="json"),
-             "colaboradores": equipe.get(a.id, 0), "pendencias_abertas": abertas.get(a.id, 0)} for a in ativos]
+             "colaboradores": len(equipe.get(a.id, [])),
+             "colaborador_ids": equipe.get(a.id, []),  # para os totais contarem cada pessoa uma vez só
+             "pendencias_abertas": abertas.get(a.id, 0)} for a in ativos]
 
 
 @router.get("/ativos/resumo")
@@ -206,6 +209,12 @@ def mesclar_ativos(origem_id: int, destino_id: int, _=Depends(somente_admin), db
 def mesclar_ativo(db: Session, origem: m.Ativo, destino: m.Ativo):
     """Passa tudo que aponta para a origem ao destino, completa campos vazios e remove a origem (sem commit)."""
     db.flush()
+    # quem já está vinculado aos dois ativos ficaria com o vínculo repetido
+    no_destino = select(m.ColaboradorAtivo.colaborador_id).where(m.ColaboradorAtivo.ativo_id == destino.id)
+    for v in db.scalars(select(m.ColaboradorAtivo).where(m.ColaboradorAtivo.ativo_id == origem.id,
+                                                          m.ColaboradorAtivo.colaborador_id.in_(no_destino))).all():
+        db.delete(v)
+    db.flush()
     # toda coluna que referencia ativos.id: uma esquecida seria apagada (CASCADE) ou ficaria sem ativo (SET NULL)
     for mapper in m.Base.registry.mappers:
         for coluna in mapper.local_table.columns:
@@ -264,11 +273,11 @@ def listar_colaboradores(
         consulta = consulta.where(m.Colaborador.situacao == situacao)
     if coordenador_id:
         consulta = consulta.where(na_equipe_sql(coordenador_id))
-    if ativo_id:
-        consulta = consulta.where(m.Colaborador.ativo_atual_id == ativo_id)
     if tipo_engenharia:
         consulta = consulta.where(m.Colaborador.tipo_engenharia == tipo_engenharia)
     resultado = db.scalars(consulta).all()
+    if ativo_id:
+        resultado = [c for c in resultado if ativo_id in (c.ativo_atual_id, *(a.id for a in c.ativos_extras))]
     if pendentes:
         resultado = [c for c in resultado if c.pendencias_cadastro]
     return resultado
@@ -340,8 +349,42 @@ def atualizar_colaborador(obj_id: int, dados: ColaboradorIn, u: m.Usuario = Depe
         _conferir_obra_do_coordenador(db, u, dados.ativo_atual_id, obj.ativo_atual_id)
     antes = foto(obj)
     _preencher_colaborador(obj, dados)
+    limpar_ativos_extras(db, obj)
     registrar_alteracoes(db, u, obj, antes)
     return salvar(db, obj, u, novo=False)
+
+
+@router.put("/colaboradores/{obj_id}/ativos", response_model=ColaboradorOut)
+def vincular_ativos(obj_id: int, dados: AtivosExtrasIn, u: m.Usuario = Depends(pode_atualizar_cadastro),
+                    db: Session = Depends(get_db)):
+    """Define os ativos adicionais do colaborador (a obra principal não muda). Só ativos da equipe dele; o
+    coordenador só mexe nos vínculos com os próprios ativos."""
+    obj = _colaborador_visivel(db, obj_id, u)
+    if obj.situacao == "DESMOBILIZADO":
+        raise HTTPException(409, "Colaborador desmobilizado não pode ser vinculado a ativos.")
+    if not obj.ativo_atual:
+        raise HTTPException(422, "Defina primeiro o ativo / obra principal no cadastro do colaborador.")
+    pedidos = set(dados.ativos_ids) - {obj.ativo_atual_id}
+    equipe = {obj.coordenador_id, obj.ativo_atual.coordenador_id} - {None}
+    atuais = {v.ativo_id: v for v in obj.vinculos}
+    for ativo_id in pedidos - set(atuais):
+        ativo = db.get(m.Ativo, ativo_id)
+        if ativo is None:
+            raise HTTPException(422, "Ativo não encontrado.")
+        if u.eh_coordenador:
+            _conferir_obra_do_coordenador(db, u, ativo_id, None)
+        elif ativo.coordenador_id not in equipe:
+            raise HTTPException(422, f"{ativo.nome} não é um ativo da equipe do coordenador deste colaborador.")
+    antes = foto(obj)
+    for ativo_id, v in atuais.items():
+        if ativo_id not in pedidos and (not u.eh_coordenador or v.ativo.coordenador_id == u.coordenador_id):
+            obj.vinculos.remove(v)
+    for ativo_id in pedidos - set(atuais):
+        obj.vinculos.append(m.ColaboradorAtivo(ativo=db.get(m.Ativo, ativo_id), ativo_id=ativo_id))
+    registrar_alteracoes(db, u, obj, antes)
+    # sem atualizado_por_id: o vínculo não muda a regra "editado no sistema x planilha" do cadastro
+    db.commit()
+    return obj
 
 
 @router.delete("/colaboradores/{obj_id}", status_code=204)

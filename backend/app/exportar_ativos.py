@@ -52,6 +52,11 @@ def _filtrar(ativos: list[dict], f: dict) -> list[dict]:
     return saida
 
 
+def _qtd_tecnicos(lista) -> int:
+    """Pessoas diferentes: quem atende mais de um ativo conta uma vez só no total."""
+    return len({cid for a in lista for cid in a["colaborador_ids"]})
+
+
 def _por_tecnico(efetivo, tecnicos):
     return round(efetivo / tecnicos) if efetivo and tecnicos else None
 
@@ -82,7 +87,7 @@ def _agrupado(ativos, chave):
 
 def _resumo_grupo(lista):
     efetivo = sum(a["efetivo"] or 0 for a in lista)
-    tecnicos = sum(a["colaboradores"] for a in lista)
+    tecnicos = _qtd_tecnicos(lista)
     return [len(lista), efetivo, tecnicos, _por_tecnico(efetivo, tecnicos),
             sum(1 for a in lista if a["efetivo"] and not a["colaboradores"]), sum(a["pendencias_abertas"] for a in lista)]
 
@@ -149,7 +154,7 @@ def _dashboard(ws, ativos, filtros, coordenadores):
     ws["A2"].font = SUAVE
 
     efetivo = sum(a["efetivo"] or 0 for a in ativos)
-    tecnicos = sum(a["colaboradores"] for a in ativos)
+    tecnicos = _qtd_tecnicos(ativos)
     sem_tec = sum(1 for a in ativos if a["efetivo"] and not a["colaboradores"])
     ate = (hoje + timedelta(days=90)).isoformat()
     energ = [a for a in ativos if a["energizacao_prevista"] and hoje.isoformat() <= a["energizacao_prevista"] <= ate]
@@ -262,23 +267,23 @@ def _aba_ativos(ws, ativos):
 
 def _aba_equipe(ws, db: Session, ativos):
     ids = {a["id"]: a for a in ativos}
-    colabs = db.scalars(select(m.Colaborador).where(m.Colaborador.ativo_atual_id.in_(ids),
-                                                     m.Colaborador.situacao != "DESMOBILIZADO")).all()
+    colabs = db.scalars(select(m.Colaborador).where(m.Colaborador.situacao != "DESMOBILIZADO")).all()
     cab = ["Ativo", "Tipo de engenharia", "Coordenador do ativo", "Técnico SST", "Função", "Matrícula", "Situação",
-           "Telefone corporativo", "E-mail corporativo"]
+           "Telefone corporativo", "E-mail corporativo", "Vínculo"]
     _cabecalho(ws, 1, 1, cab)
-    linhas = sorted(colabs, key=lambda c: (ids[c.ativo_atual_id]["nome"], c.nome))
-    for i, c in enumerate(linhas, start=2):
-        a = ids[c.ativo_atual_id]
+    linhas = sorted(((ids[x.id], c) for c in colabs for x in c.ativos_vinculados if x.id in ids),
+                    key=lambda par: (par[0]["nome"], par[1].nome))
+    for i, (a, c) in enumerate(linhas, start=2):
         for j, v in enumerate([a["nome"], ENG.get(a["tipo_engenharia"]), (a.get("coordenador") or {}).get("nome", ""),
                                c.nome, c.funcao, c.matricula, m.SITUACOES_COLABORADOR.get(c.situacao, c.situacao),
-                               c.telefone_corporativo, c.email_corporativo], start=1):
+                               c.telefone_corporativo, c.email_corporativo,
+                               "Principal" if a["id"] == c.ativo_atual_id else "Adicional"], start=1):
             ws.cell(i, j, v).border = BORDA
-    for j, w in enumerate([32, 20, 30, 34, 26, 12, 14, 18, 32], start=1):
+    for j, w in enumerate([32, 20, 30, 34, 26, 12, 14, 18, 32, 12], start=1):
         ws.column_dimensions[get_column_letter(j)].width = w
     ws.freeze_panes = "A2"
     if linhas:
-        ws.add_table(Table(displayName="EquipeSST", ref=f"A1:I{len(linhas) + 1}",
+        ws.add_table(Table(displayName="EquipeSST", ref=f"A1:J{len(linhas) + 1}",
                            tableStyleInfo=TableStyleInfo(name="TableStyleLight9", showRowStripes=True)))
 
 

@@ -229,6 +229,11 @@ não sobrescreve o contato que ele atualizou e a Gestão de Ativos não sobrescr
   não fica no código nem gravada em claro. Rodar de novo só cria os que faltam.
 - **Senha provisória:** toda senha definida por outra pessoa (lote, coordenador ou administrador) é provisória:
   no primeiro acesso o técnico é obrigado a criar a própria senha. Depois troca quando quiser pelo ícone de chave.
+- **Técnico em mais de um ativo:** em *Minha equipe › Ativo / obra › Vincular ativos*, o coordenador marca os outros
+  ativos **dele** que o técnico também atende (a equipe interna faz o mesmo em Colaboradores). A **obra principal**
+  continua sendo a do cadastro: é dela que saem as movimentações e o fechamento. Na *Minha obra*, o técnico escolhe
+  qual ativo quer ver e atualizar (efetivo, planos, PRO). Ele conta como técnico SST em cada ativo, mas **uma vez só
+  nos totais**. Os vínculos caem ao desmobilizar ou quando o técnico passa para outra equipe, e ficam no histórico.
 - **Qual obra ele vê:** sempre a obra atual do cadastro dele, a mesma que as Movimentações e a Minha equipe
   atualizam. Não existe vínculo separado: mobilizou ou transferiu o técnico, o acesso muda junto, e a planilha de
   ativos (coluna Técnicos SST e a aba de equipe da exportação) já conta o técnico na obra nova. Desmobilizado ou

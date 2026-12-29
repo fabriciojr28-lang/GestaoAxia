@@ -109,6 +109,17 @@ def aplicar_movimentacao_no_colaborador(db: Session, mov: m.Movimentacao, hoje: 
         c.data_demissao = c.data_demissao or mov.data_inicio
     elif mov.tipo in m.TIPOS_COM_PERIODO and (mov.data_fim is None or mov.data_fim >= hoje):
         c.situacao = {"FOLGA": "FOLGA", "FERIAS": "FERIAS", "AFASTADO": "AFASTADO"}[mov.tipo]
+    limpar_ativos_extras(db, c)
+
+
+def limpar_ativos_extras(db: Session, c: m.Colaborador):
+    """Tira os vínculos adicionais que perderam o sentido (desmobilizado, virou a obra principal ou é de outra
+    equipe), para não voltarem sozinhos numa mobilização futura. Sem commit."""
+    principal = db.get(m.Ativo, c.ativo_atual_id) if c.ativo_atual_id else None
+    equipe = {c.coordenador_id, principal.coordenador_id if principal else None} - {None}
+    for v in list(c.vinculos):
+        if c.situacao == "DESMOBILIZADO" or v.ativo_id == c.ativo_atual_id or v.ativo.coordenador_id not in equipe:
+            c.vinculos.remove(v)
 
 
 TIPOS_COM_ORIGEM = m.TIPOS_COM_DESTINO | {"RETORNO_FOLGA"}

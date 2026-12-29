@@ -301,12 +301,17 @@ class ColaboradorIn(BaseModel):
         return self
 
 
+class AtivosExtrasIn(BaseModel):
+    ativos_ids: list[int] = Field(max_length=100)
+
+
 class ColaboradorOut(ColaboradorIn):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     coordenador: Ref | None = None
     ativo_atual: Ref | None = None
+    ativos_extras: list[Ref] = []
     pendencias_cadastro: list[str] = []
     atualizado_em: datetime | None = None
 

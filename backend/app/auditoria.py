@@ -13,7 +13,8 @@ from . import models as m
 ROTULOS = {
     "colaborador": {
         "nome": "Nome", "cpf": "CPF", "matricula": "Matrícula", "funcao": "Função", "tipo_engenharia": "Engenharia",
-        "coordenador_id": "Coordenador", "ativo_atual_id": "Ativo / obra", "situacao": "Situação",
+        "coordenador_id": "Coordenador", "ativo_atual_id": "Ativo / obra",
+        "nomes_ativos_extras": "Ativos adicionais", "situacao": "Situação",
         "data_admissao": "Admissão", "data_demissao": "Demissão", "uf_origem": "Estado de origem",
         "cidade_origem": "Cidade de origem", "telefone_corporativo": "Telefone corporativo",
         "telefone_pessoal": "Telefone pessoal", "email_corporativo": "E-mail corporativo",

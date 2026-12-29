@@ -1,6 +1,6 @@
 """Perfil técnico: a obra em que o técnico está mobilizado (somente leitura) e o acesso liberado pelo coordenador.
 
-A obra do técnico é sempre o "ativo atual" do cadastro dele, o mesmo que as movimentações e a Minha equipe
+A obra principal do técnico é sempre o "ativo atual" do cadastro dele (mais os ativos adicionais, se houver), o mesmo que as movimentações e a Minha equipe
 atualizam e que conta como técnico SST do ativo na planilha de ativos. Não há vínculo separado para manter:
 mudou a obra do técnico, muda o que ele enxerga.
 """
@@ -28,24 +28,32 @@ from . import documentos_pro as docs_pro
 router = APIRouter(prefix="/api", tags=["tecnico"])
 
 
-def obra_do_tecnico(u: m.Usuario) -> m.Ativo | None:
-    c = u.colaborador
-    if not c or c.situacao == "DESMOBILIZADO":
-        return None
-    return c.ativo_atual
+def obras_do_tecnico(u: m.Usuario) -> list[m.Ativo]:
+    """A obra principal primeiro, depois os ativos adicionais vinculados pelo coordenador."""
+    return u.colaborador.ativos_vinculados if u.colaborador else []
+
+
+def obra_do_tecnico(u: m.Usuario, ativo_id: int | None = None) -> m.Ativo | None:
+    """A obra pedida, se for uma das dele; sem pedir nenhuma, a principal."""
+    obras = obras_do_tecnico(u)
+    if ativo_id is None:
+        return obras[0] if obras else None
+    return next((a for a in obras if a.id == ativo_id), None)
 
 
 @router.get("/minha-obra")
-def minha_obra(u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(get_db)):
+def minha_obra(ativo_id: int | None = None, u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(get_db)):
     c = u.colaborador
-    a = obra_do_tecnico(u)
+    a = obra_do_tecnico(u, ativo_id) or obra_do_tecnico(u)  # vínculo retirado com a tela aberta: volta à principal
     tecnico = {"nome": c.nome if c else u.nome, "funcao": c.funcao if c else "",
                "situacao": c.situacao if c else ""}
     if not a:
-        return {"tecnico": tecnico, "ativo": None}
+        return {"tecnico": tecnico, "obras": [], "ativo": None}
 
-    equipe = db.scalars(select(m.Colaborador).where(
-        m.Colaborador.ativo_atual_id == a.id, m.Colaborador.situacao != "DESMOBILIZADO").order_by(m.Colaborador.nome)).all()
+    equipe = [e for e in db.scalars(select(m.Colaborador).where(m.Colaborador.situacao != "DESMOBILIZADO", or_(
+        m.Colaborador.ativo_atual_id == a.id,
+        m.Colaborador.id.in_(select(m.ColaboradorAtivo.colaborador_id).where(m.ColaboradorAtivo.ativo_id == a.id))))
+        .order_by(m.Colaborador.nome)) if a in e.ativos_vinculados]
     planos = db.scalars(select(m.PlanoAcao).where(m.PlanoAcao.ativo_id == a.id)).all()
     planos = sorted(planos, key=lambda p: (m.ORDEM_STATUS_PLANO.get(p.status, 9), p.data_prazo or date.max, p.id_pa))
     solicitacoes = sp.ultimas_por_plano(db, (p.id for p in planos))
@@ -67,6 +75,7 @@ def minha_obra(u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(ge
 
     return {
         "tecnico": tecnico,
+        "obras": [{"id": x.id, "nome": x.nome, "principal": x.id == c.ativo_atual_id} for x in obras_do_tecnico(u)],
         "ativo": {
             "id": a.id, "nome": a.nome, "numero_contrato": a.numero_contrato,
             "tipo_engenharia": a.tipo_engenharia, "municipio": a.municipio, "uf": a.uf,
@@ -117,9 +126,10 @@ def minha_obra(u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(ge
 
 
 @router.put("/minha-obra/efetivo")
-def atualizar_efetivo(dados: EfetivoIn, u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(get_db)):
+def atualizar_efetivo(dados: EfetivoIn, ativo_id: int | None = None, u: m.Usuario = Depends(somente_tecnico),
+                      db: Session = Depends(get_db)):
     """O técnico informa o efetivo atual da obra dele (fica no histórico de alterações)."""
-    a = obra_do_tecnico(u)
+    a = obra_do_tecnico(u, ativo_id)
     if not a:
         raise HTTPException(409, "Você não está vinculado a nenhuma obra no momento.")
     antes = foto(a)
@@ -135,7 +145,8 @@ CAMPOS_MEUS_DADOS = ("nome", "cpf", "matricula", "funcao", "situacao", "data_adm
 
 def _meus_dados_out(c: m.Colaborador) -> dict:
     return {campo: getattr(c, campo) for campo in CAMPOS_MEUS_DADOS} | {
-        "coordenador": c.coordenador.nome if c.coordenador else "", "obra": c.ativo_atual.nome if c.ativo_atual else ""}
+        "coordenador": c.coordenador.nome if c.coordenador else "", "obra": c.ativo_atual.nome if c.ativo_atual else "",
+        "outras_obras": c.nomes_ativos_extras}
 
 
 @router.get("/meus-dados")
@@ -164,9 +175,8 @@ def atualizar_meus_dados(dados: MeusDadosIn, u: m.Usuario = Depends(somente_tecn
 # ---------------------------------------------------------------- plano de ação: atualização pelo técnico
 
 def _plano_da_obra(db: Session, u: m.Usuario, plano_id: int) -> m.PlanoAcao:
-    a = obra_do_tecnico(u)
     p = db.get(m.PlanoAcao, plano_id)
-    if not a or not p or p.ativo_id != a.id:
+    if not p or p.ativo_id is None or not obra_do_tecnico(u, p.ativo_id):
         raise HTTPException(404, "Plano de ação não encontrado na sua obra.")
     return p
 
@@ -286,6 +296,7 @@ def contratadas_pro(_: m.Usuario = Depends(somente_tecnico), db: Session = Depen
 async def enviar_pro(
     tarefas: BackgroundTasks,
     data_documento: date = Form(...),
+    ativo_id: int | None = Form(None),
     registro_pro_id: int | None = Form(None),
     contratada_id: int | None = Form(None),
     atividade: str = Form("", max_length=4000),
@@ -300,9 +311,9 @@ async def enviar_pro(
     u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(get_db),
 ):
     """PRO novo da obra do técnico, ou documentos de um PRO que já existe nela. Nada vale sem o coordenador aprovar."""
-    a = obra_do_tecnico(u)
+    a = obra_do_tecnico(u, ativo_id)
     if not a:
-        raise HTTPException(409, "Você não está vinculado a nenhuma obra no momento.")
+        raise HTTPException(409, "Você não está vinculado a esta obra no momento.")
     if data_documento > date.today():
         raise HTTPException(422, "A data não pode ser no futuro.")
     return await docs_pro.arquivar(
@@ -313,9 +324,8 @@ async def enviar_pro(
 
 @router.get("/minha-obra/pro/documentos/{doc_id}/arquivo")
 def baixar_documento_pro(doc_id: int, u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(get_db)):
-    a = obra_do_tecnico(u)
     d = db.get(m.DocumentoPRO, doc_id)
-    if not a or not d or d.registro.ativo_id != a.id:
+    if not d or not obra_do_tecnico(u, d.registro.ativo_id):
         raise HTTPException(404, "Documento não encontrado na sua obra.")
     return docs_pro.resposta_arquivo(d)
 

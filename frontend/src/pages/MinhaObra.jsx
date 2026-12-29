@@ -70,13 +70,13 @@ function Grafico({ titulo, nota, children }) {
   );
 }
 
-function EditarEfetivo({ atual, aoFechar, aoSalvar }) {
+function EditarEfetivo({ atual, ativoId, aoFechar, aoSalvar }) {
   const [valor, setValor] = useState(atual ?? "");
   const [erro, setErro] = useState("");
   async function salvar(e) {
     e.preventDefault();
     try {
-      await api("/minha-obra/efetivo", { method: "PUT", body: { efetivo: valor === "" ? null : Number(valor) } });
+      await api("/minha-obra/efetivo", { method: "PUT", params: { ativo_id: ativoId }, body: { efetivo: valor === "" ? null : Number(valor) } });
       avisar("Efetivo atualizado. A alteração fica registrada no histórico.");
       aoSalvar();
     } catch (err) {
@@ -252,7 +252,7 @@ function AbaAtivo({ dados, opcoes, aoMudar, irPara }) {
         </div>
       </div>
       <Modal titulo="Atualizar efetivo da obra" aberto={editando} aoFechar={() => setEditando(false)} largura={440}>
-        {editando && <EditarEfetivo atual={a.efetivo} aoFechar={() => setEditando(false)}
+        {editando && <EditarEfetivo atual={a.efetivo} ativoId={a.id} aoFechar={() => setEditando(false)}
           aoSalvar={() => { setEditando(false); aoMudar(); }} />}
       </Modal>
     </>
@@ -399,7 +399,7 @@ function AbaPlanos({ planos, aoMudar }) {
 
 const PRO_VAZIO = { status: "", documento: "", contratada: "", busca: "" };
 
-function AbaPro({ registros, novos, opcoes, aoMudar }) {
+function AbaPro({ ativoId, registros, novos, opcoes, aoMudar }) {
   const [enviando, setEnviando] = useState(null); // o que o formulário de envio está tratando
   const [visao, setVisao] = useVisao("tecnico_pro", "dashboard");
   const [f, setF] = useState(PRO_VAZIO);
@@ -428,7 +428,7 @@ function AbaPro({ registros, novos, opcoes, aoMudar }) {
         <span className="suave pequeno">Para completar um PRO que já existe, abra-o na lista e use “Enviar documentos”.</span>
       </div>
       <ProNovosTecnico novos={novos} aoAbrir={setEnviando} />
-      <ModalProTecnico alvo={enviando} aoFechar={() => setEnviando(null)} aoEnviar={() => { setEnviando(null); aoMudar(); }} />
+      <ModalProTecnico alvo={enviando} ativoId={ativoId} aoFechar={() => setEnviando(null)} aoEnviar={() => { setEnviando(null); aoMudar(); }} />
     </>
   );
 
@@ -674,6 +674,7 @@ function MeusDados({ opcoes, aoMudar }) {
           <Dado rotulo="Situação">{dados.situacao && <Etiqueta tipo={COR_SITUACAO[dados.situacao]}>{opcoes.situacoes_colaborador?.[dados.situacao]}</Etiqueta>}</Dado>
           <Dado rotulo="Coordenador">{dados.coordenador}</Dado>
           <Dado rotulo="Obra atual">{dados.obra}</Dado>
+          {dados.outras_obras && <Dado rotulo="Outros ativos que atende">{dados.outras_obras}</Dado>}
         </div>
       </div>
     </div>
@@ -725,8 +726,9 @@ function Historico({ versao }) {
  *  cada uma com dashboard e lista só do ativo; mais os dados pessoais e o histórico de alterações. */
 export default function MinhaObra() {
   const { opcoes } = useApp();
-  const { dados, erro, carregando, recarregar } = useDados("/minha-obra");
   const [aba, setAba] = useState("ativo");
+  const [obraId, setObraId] = useState(""); // vazio = a principal; só há escolha com mais de um ativo
+  const { dados, erro, carregando, recarregar } = useDados("/minha-obra", { ativo_id: obraId });
   const [versao, setVersao] = useState(0);
   const mudou = () => { recarregar(); setVersao((v) => v + 1); };
   const irPara = (k) => { setAba(k); window.scrollTo({ top: 0, behavior: "smooth" }); };
@@ -746,6 +748,14 @@ export default function MinhaObra() {
 
   return (
     <section className="minha-obra">
+      {a && dados.obras.length > 1 && (
+        <div className="obra-seletor">
+          <Campo rotulo={`Você atende ${dados.obras.length} ativos. Mostrando:`}>
+            <Selecao valor={String(a.id)} aoMudar={setObraId} vazio={null} desabilitado={carregando}
+              opcoes={dados.obras.map((o) => ({ id: o.id, nome: o.principal ? `${o.nome} (principal)` : o.nome }))} />
+          </Campo>
+        </div>
+      )}
       {a ? <CabecalhoObra a={a} opcoes={opcoes} /> : (
         <header className="pagina-topo">
           <div>
@@ -766,10 +776,10 @@ export default function MinhaObra() {
           </button>
         ))}
       </nav>
-      {abaAtual === "ativo" && a && <AbaAtivo dados={dados} opcoes={opcoes} aoMudar={mudou} irPara={irPara} />}
-      {abaAtual === "planos" && <AbaPlanos planos={dados.planos} aoMudar={mudou} />}
-      {abaAtual === "pro" && <AbaPro registros={pro} novos={dados.pro_novos || []} opcoes={opcoes} aoMudar={mudou} />}
-      {abaAtual === "pendencias" && <AbaPendencias pendencias={pendencias} resolvidas={dados.pendencias_resolvidas_90d || 0} />}
+      {abaAtual === "ativo" && a && <AbaAtivo key={a.id} dados={dados} opcoes={opcoes} aoMudar={mudou} irPara={irPara} />}
+      {abaAtual === "planos" && <AbaPlanos key={a.id} planos={dados.planos} aoMudar={mudou} />}
+      {abaAtual === "pro" && <AbaPro key={a.id} ativoId={a.id} registros={pro} novos={dados.pro_novos || []} opcoes={opcoes} aoMudar={mudou} />}
+      {abaAtual === "pendencias" && <AbaPendencias key={a.id} pendencias={pendencias} resolvidas={dados.pendencias_resolvidas_90d || 0} />}
       {abaAtual === "dados" && <MeusDados opcoes={opcoes} aoMudar={mudou} />}
       {abaAtual === "historico" && <Historico versao={versao} />}
     </section>

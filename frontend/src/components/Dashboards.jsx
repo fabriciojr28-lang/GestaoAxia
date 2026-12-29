@@ -55,7 +55,7 @@ export function DashColaboradores({ lista, base = lista, opcoes }) {
           { ordem: Object.values(opcoes.situacoes_colaborador) })} total={total} unidade={u} />
         <CartaoBarras titulo="Em campo por coordenador" itens={contar(ativos, (c) => c.coordenador?.nome || "Sem coordenador")}
           total={ativos.length} unidade={u} />
-        <CartaoBarras titulo="Em campo por ativo" nota="10 maiores" itens={contar(ativos, (c) => c.ativo_atual?.nome || "Sem obra", { limite: 10 })}
+        <CartaoBarras titulo="Em campo por ativo" nota="10 maiores" itens={contar(ativos.flatMap((c) => [c.ativo_atual, ...c.ativos_extras]), (a) => a?.nome || "Sem obra", { limite: 10 })}
           total={ativos.length} unidade={u} />
         <CartaoBarras titulo="Veículo" nota="em campo" itens={contar(ativos, (c) => ROTULO(opcoes.veiculos)(c.veiculo) || "Não definido",
           { ordem: [...Object.values(opcoes.veiculos), "Não definido"] })} total={ativos.length} unidade={u} />
@@ -79,7 +79,9 @@ export function DashAtivos({ ativos: todos, tecnicos, opcoes, base = todos }) {
   const hoje = hojeISO();
   const ate90 = emDias(90);
   const efetivo = lista.reduce((s, a) => s + (a.efetivo || 0), 0);
-  const tec = lista.reduce((s, a) => s + (tecnicos[a.id] || 0), 0);
+  // quem atende mais de um ativo conta uma vez só no total
+  const pessoas = (l) => new Set(l.flatMap((a) => a.colaborador_ids || [])).size;
+  const tec = pessoas(lista);
   const semTecnico = lista.filter((a) => a.efetivo && !tecnicos[a.id]);
   const u = "ativo(s)";
   return (
@@ -96,7 +98,7 @@ export function DashAtivos({ ativos: todos, tecnicos, opcoes, base = todos }) {
       <PorEngenharia lista={base.filter((a) => a.em_uso)} colunas={[
         { rotulo: "Ativos em uso", valor: (l) => num(l.length) },
         { rotulo: "Efetivo nas obras", valor: (l) => num(l.reduce((s, a) => s + (a.efetivo || 0), 0)) },
-        { rotulo: "Técnicos SST", valor: (l) => num(l.reduce((s, a) => s + (tecnicos[a.id] || 0), 0)) },
+        { rotulo: "Técnicos SST", valor: (l) => num(pessoas(l)) },
         { rotulo: "Obras com efetivo e sem técnico", valor: (l) => num(l.filter((a) => a.efetivo && !tecnicos[a.id]).length) },
         { rotulo: "Pendências abertas", valor: (l) => num(l.reduce((s, a) => s + (a.pendencias_abertas || 0), 0)) },
       ]} />

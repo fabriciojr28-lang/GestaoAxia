@@ -309,6 +309,28 @@ class Colaborador(Auditoria, Base):
 
     coordenador: Mapped[Coordenador | None] = relationship()
     ativo_atual: Mapped[Ativo | None] = relationship()
+    vinculos: Mapped[list["ColaboradorAtivo"]] = relationship(cascade="all, delete-orphan", lazy="selectin")
+
+    @property
+    def ativos_extras(self) -> list[Ativo]:
+        """Ativos que atende além da obra principal (ativo_atual). Só valem os da própria equipe: se a pessoa ou o
+        ativo mudou de coordenador, o vínculo deixa de contar."""
+        if self.situacao == "DESMOBILIZADO":
+            return []
+        equipe = {self.coordenador_id, self.ativo_atual.coordenador_id if self.ativo_atual else None} - {None}
+        return sorted((v.ativo for v in self.vinculos
+                       if v.ativo_id != self.ativo_atual_id and v.ativo.coordenador_id in equipe), key=lambda a: a.nome)
+
+    @property
+    def ativos_vinculados(self) -> list[Ativo]:
+        """Todos os ativos em que está: a obra principal primeiro, depois os adicionais."""
+        if self.situacao == "DESMOBILIZADO":
+            return []
+        return ([self.ativo_atual] if self.ativo_atual else []) + self.ativos_extras
+
+    @property
+    def nomes_ativos_extras(self) -> str:
+        return ", ".join(a.nome for a in self.ativos_extras)
 
     @property
     def pendencias_cadastro(self) -> list[str]:
@@ -322,6 +344,20 @@ class Colaborador(Auditoria, Base):
         if not self.ativo_atual_id and self.situacao != "DESMOBILIZADO":
             faltando.append("ativo")
         return faltando
+
+
+class ColaboradorAtivo(Base):
+    """Ativo adicional de um colaborador que atende mais de uma obra. A principal continua em
+    Colaborador.ativo_atual_id: é ela que as movimentações atualizam e que vale no fechamento."""
+
+    __tablename__ = "colaborador_ativos"
+    __table_args__ = (UniqueConstraint("colaborador_id", "ativo_id", name="uq_colaborador_ativo"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    colaborador_id: Mapped[int] = mapped_column(ForeignKey("colaboradores.id", ondelete="CASCADE"), index=True)
+    ativo_id: Mapped[int] = mapped_column(ForeignKey("ativos.id", ondelete="CASCADE"), index=True)
+
+    ativo: Mapped[Ativo] = relationship(lazy="joined")
 
 
 # ---------------------------------------------------------------- fluxo diário

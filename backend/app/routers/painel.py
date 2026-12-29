@@ -153,7 +153,7 @@ def painel(mes: date | None = None, engenharia: str | None = None, u=Depends(int
     proximas = sorted((a for a in ativos if a.energizacao_prevista and hoje <= a.energizacao_prevista <= hoje + timedelta(days=90)),
                       key=lambda a: a.energizacao_prevista)
     sem_tecnico = sorted(a.nome for a in ativos if a.situacao_obra == "EM_ANDAMENTO" and not a.tecnico_sst)
-    na_obra = Counter(c.ativo_atual_id for c in ativos_em_campo if c.ativo_atual_id)
+    na_obra = Counter(a.id for c in ativos_em_campo for a in c.ativos_vinculados)
     andamento_sem_equipe = sorted(a.nome for a in ativos if a.situacao_obra == "EM_ANDAMENTO" and not na_obra[a.id])
 
     abertas = [p for p in db.scalars(select(m.Pendencia).where(m.Pendencia.status == "ABERTA")).all()
