@@ -206,6 +206,10 @@ O técnico SST entra com o próprio e-mail e vê uma única tela, **Minha obra**
   Documentos*), inclusive o "não se aplica". O **PRO novo fica fora da base geral** (listas, painéis, pendências de
   documentação e planilha) até o coordenador avaliar cada documento e aprovar o PRO. Recusado, volta com o motivo e
   o técnico corrige e reenvia. Um documento reprovado não impede aprovar o PRO: ele entra como pendente.
+- **Novidades:** um sino com número aparece na aba (e no menu) quando chega algo que o técnico ainda não viu: PRO ou
+  documento aprovado/reprovado, atualização de plano aprovada/recusada, plano novo e pendência nova. Fica vermelho se
+  houver recusa. A aba *Ativo* lista tudo; ao abrir a aba, o topo mostra o que mudou e o aviso some. A tela confere a
+  cada minuto. O "visto" é por usuário, ativo e aba, na tabela `novidades_vistas`.
 - **Meus dados:** edita telefones, e-mail pessoal, estado e cidade de origem. Nome, CPF, matrícula, função,
   e-mail corporativo, situação, coordenador e obra só aparecem (vêm do RH/coordenador).
 - **Minhas alterações:** tudo o que ele alterou, com data, hora, antes e depois.
@@ -248,6 +252,8 @@ o que não se aplica é marcado como N/A.
 
 - Cada arquivo fica **Aguardando avaliação** e o documento passa a *A validar* no registro. O coordenador do ativo
   recebe **e-mail** (se o SMTP estiver configurado) e uma **pendência** "Documento PRO a aprovar".
+- **Visualizar** mostra PDF e imagem (JPG/PNG) numa janela, sem baixar, já com aprovar/reprovar. Word, Excel,
+  PowerPoint e ZIP o navegador não exibe: só **Baixar**.
 - O coordenador (ou admin/editor) abre o arquivo e **aprova** ou **reprova** (com motivo). Aprovado, o documento
   vira **OK** e status documental, aderência, painéis e pendências do PRO se recalculam na hora.
 - A planilha Controle Evidências PRO não rebaixa documento aprovado ou aguardando avaliação no sistema.

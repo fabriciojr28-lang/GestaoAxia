@@ -1,8 +1,10 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { useOutletContext } from "react-router-dom";
 import { api } from "../api";
 import { Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, useDados } from "../components/ui";
 import { Barras, Indicador, SeletorVisao, contar, useVisao } from "../components/Graficos";
 import { useApp } from "../contexto";
+import Icone from "../components/Icone";
 import { AtualizarPlano } from "../components/PlanoTecnico";
 import { EnviosTecnico, ModalProTecnico, ProNovosTecnico } from "../components/ProTecnico";
 import { dataBR, hojeISO, num, pct } from "../util";
@@ -722,6 +724,36 @@ function Historico({ versao }) {
   );
 }
 
+const COR_NOVIDADE = { ok: "verde", ruim: "vermelha", info: "azul" };
+const ICONE_NOVIDADE = { ok: "✓", ruim: "✕", info: "●" };
+const NOME_ABA = { pro: "PRO", planos: "Planos de ação", pendencias: "Pendências" };
+
+/** Lista do que mudou. Com aoAbrir, cada linha leva à aba (e ao ativo) onde está. */
+function Novidades({ titulo, itens, mostrarAtivo, aoAbrir, aoFechar }) {
+  if (!itens.length) return null;
+  return (
+    <div className="cartao novidades" role="status">
+      <div className="cartao-topo">
+        <h3><Icone nome="sino" tamanho={17} /> {titulo}</h3>
+        {aoFechar && <button type="button" className="botao botao-pequeno" onClick={aoFechar}>Ok, entendi</button>}
+      </div>
+      <ul>
+        {itens.map((i) => (
+          <li key={i.id}>
+            <Etiqueta tipo={COR_NOVIDADE[i.tipo]}>{ICONE_NOVIDADE[i.tipo]} {NOME_ABA[i.aba]}</Etiqueta>
+            <div className="novidades-texto">
+              <span className="forte">{i.texto}</span>
+              {i.detalhe && <span className="suave pequeno">{i.detalhe}</span>}
+              <span className="suave pequeno">{mostrarAtivo && `${i.ativo} · `}{dataHora(i.em)}</span>
+            </div>
+            {aoAbrir && <button type="button" className="botao botao-pequeno" onClick={() => aoAbrir(i)}>Ver</button>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Perfil técnico: a obra em que ele está mobilizado, em abas (Ativo, Planos de ação, PRO, Pendências),
  *  cada uma com dashboard e lista só do ativo; mais os dados pessoais e o histórico de alterações. */
 export default function MinhaObra() {
@@ -733,8 +765,30 @@ export default function MinhaObra() {
   const mudou = () => { recarregar(); setVersao((v) => v + 1); };
   const irPara = (k) => { setAba(k); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
+  const { novidades, buscarNovidades } = useOutletContext();
+  const [recentes, setRecentes] = useState({ onde: "", itens: [] }); // o que acabou de ser visto, na aba aberta
+
+  // abriu uma aba com novidade: mostra o que mudou no topo dela, atualiza os dados e marca como visto
+  const ativoId = dados?.ativo?.id;
+  const trocandoObra = Boolean(obraId) && String(ativoId) !== obraId;
+  const naAba = trocandoObra ? [] : novidades.itens.filter((i) => i.ativo_id === ativoId && i.aba === aba);
+  const chaveNaAba = naAba.map((i) => i.id).join("|");
+  useEffect(() => {
+    if (!chaveNaAba) return;
+    const onde = `${ativoId}:${aba}`;
+    setRecentes((r) => {
+      const antes = r.onde === onde ? r.itens.filter((x) => !naAba.some((n) => n.id === x.id)) : [];
+      return { onde, itens: [...naAba, ...antes] };
+    });
+    recarregar();
+    api("/minha-obra/novidades/visto", { method: "POST", body: { ativo_id: ativoId, aba, ate: novidades.gerado_em } })
+      .then(buscarNovidades).catch(() => {});
+  }, [chaveNaAba, ativoId, aba]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (carregando && !dados) return <Carregando />;
   const a = dados?.ativo;
+  const varias = (dados?.obras.length || 0) > 1;
+  const novasEm = (filtro) => novidades.itens.filter(filtro).reduce((s, i) => s + i.qtd, 0);
   const abertos = (dados?.planos || []).filter((p) => p.status !== "CONCLUIDO").length;
   const pendencias = dados?.pendencias || [];
   const pro = dados?.pro || [];
@@ -752,7 +806,10 @@ export default function MinhaObra() {
         <div className="obra-seletor">
           <Campo rotulo={`Você atende ${dados.obras.length} ativos. Mostrando:`}>
             <Selecao valor={String(a.id)} aoMudar={setObraId} vazio={null} desabilitado={carregando}
-              opcoes={dados.obras.map((o) => ({ id: o.id, nome: o.principal ? `${o.nome} (principal)` : o.nome }))} />
+              opcoes={dados.obras.map((o) => {
+                const n = novasEm((i) => i.ativo_id === o.id);
+                return { id: o.id, nome: `${o.nome}${o.principal ? " (principal)" : ""}${n ? ` · ${n} novidade(s)` : ""}` };
+              })} />
           </Campo>
         </div>
       )}
@@ -769,13 +826,29 @@ export default function MinhaObra() {
         <Vazio>Você não está vinculado a nenhuma obra no momento. Quando o seu coordenador registrar a sua mobilização, a obra aparece aqui.</Vazio>
       )}
       <nav className="obra-abas" role="tablist" aria-label="Seções da minha obra">
-        {abas.map(([k, rotulo, n]) => (
+        {abas.map(([k, rotulo, n]) => {
+          const daAba = novidades.itens.filter((i) => i.ativo_id === a?.id && i.aba === k);
+          const novas = daAba.reduce((s, i) => s + i.qtd, 0);
+          return (
           <button key={k} type="button" role="tab" aria-selected={abaAtual === k} className={abaAtual === k ? "ativa" : ""}
             onClick={() => setAba(k)}>
             {rotulo}{n != null && <span className="obra-abas-n">{num(n)}</span>}
+            {novas > 0 && (
+              <span className={`obra-abas-novo${daAba.some((i) => i.tipo === "ruim") ? " obra-abas-novo-ruim" : ""}`} title={`${novas} novidade(s)`}>
+                <Icone nome="sino" tamanho={12} /> {num(novas)}
+              </span>
+            )}
           </button>
-        ))}
+          );
+        })}
       </nav>
+      {abaAtual === "ativo" && a && (
+        <Novidades titulo="Novidades para você" itens={novidades.itens} mostrarAtivo={varias}
+          aoAbrir={(i) => { if (i.ativo_id !== a.id) setObraId(String(i.ativo_id)); irPara(i.aba); }} />
+      )}
+      {recentes.onde === `${a?.id}:${abaAtual}` && (
+        <Novidades titulo="O que mudou desde a sua última visita" itens={recentes.itens} aoFechar={() => setRecentes({ onde: "", itens: [] })} />
+      )}
       {abaAtual === "ativo" && a && <AbaAtivo key={a.id} dados={dados} opcoes={opcoes} aoMudar={mudou} irPara={irPara} />}
       {abaAtual === "planos" && <AbaPlanos key={a.id} planos={dados.planos} aoMudar={mudou} />}
       {abaAtual === "pro" && <AbaPro key={a.id} ativoId={a.id} registros={pro} novos={dados.pro_novos || []} opcoes={opcoes} aoMudar={mudou} />}

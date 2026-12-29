@@ -65,9 +65,11 @@ export async function baixar(caminho, params, nomeArquivo) {
   URL.revokeObjectURL(link.href);
 }
 
-/** Arquivo protegido (ex.: print do Obrasoft) como URL local para mostrar na tela. Lembre de revogar. */
-export async function urlDoArquivo(caminho) {
+/** Arquivo protegido (ex.: print do Obrasoft) como URL local para mostrar na tela. Lembre de revogar.
+ *  "tipo" força o tipo do conteúdo: o que veio de um envio não pode ser aberto como página (HTML) no sistema. */
+export async function urlDoArquivo(caminho, tipo) {
   const resp = await fetch(montarUrl(caminho), { headers: { Authorization: `Bearer ${token.get()}` } });
   if (!resp.ok) throw new Error(resp.status === 410 ? "O arquivo não está mais no servidor." : "Não foi possível abrir o arquivo.");
-  return URL.createObjectURL(await resp.blob());
+  const blob = await resp.blob();
+  return URL.createObjectURL(tipo ? new Blob([blob], { type: tipo }) : blob);
 }

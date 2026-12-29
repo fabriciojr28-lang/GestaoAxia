@@ -17,10 +17,11 @@ from sqlalchemy.orm import Session
 from .. import models as m
 from .. import pendencias as pend
 from .. import solicitacoes_plano as sp
+from .. import novidades as nov
 from ..db import get_db
 from ..escopo import Escopo
 from ..auditoria import foto, registrar
-from ..schemas import AcessosEmLoteIn, AcessoTecnicoIn, EfetivoIn, MeusDadosIn
+from ..schemas import AcessosEmLoteIn, AcessoTecnicoIn, EfetivoIn, MeusDadosIn, NovidadeVistaIn
 from ..security import gerar_hash, pode_lancar_movimentacao, somente_admin, somente_tecnico, usuario_atual
 
 from . import documentos_pro as docs_pro
@@ -137,6 +138,21 @@ def atualizar_efetivo(dados: EfetivoIn, ativo_id: int | None = None, u: m.Usuari
     registrar(db, u, a, antes)
     db.commit()  # atualizado_por_id fica como estava: não mexe na regra coordenador x planilha do registro
     return {"efetivo": a.efetivo}
+
+
+@router.get("/minha-obra/novidades")
+def listar_novidades(u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(get_db)):
+    """O que chegou em todas as obras do técnico e ele ainda não abriu (avisos nas abas e no menu)."""
+    gerado_em = datetime.now(timezone.utc)  # antes de consultar: o que entrar durante a consulta continua novo
+    return {"gerado_em": gerado_em, "itens": nov.do_tecnico(db, u, obras_do_tecnico(u))}
+
+
+@router.post("/minha-obra/novidades/visto", status_code=204)
+def marcar_novidades_vistas(dados: NovidadeVistaIn, u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(get_db)):
+    if not obra_do_tecnico(u, dados.ativo_id):
+        raise HTTPException(404, "Ativo não encontrado entre as suas obras.")
+    nov.marcar_visto(db, u, dados.ativo_id, dados.aba, dados.ate)
+    db.commit()
 
 
 CAMPOS_MEUS_DADOS = ("nome", "cpf", "matricula", "funcao", "situacao", "data_admissao", "email_corporativo",

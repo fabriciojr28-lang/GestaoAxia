@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
-import { api, baixar } from "../api";
-import { CamposDocumentos, COR_STATUS, ICONE_STATUS, ListaEnvios, dataHora, descricaoArquivo } from "../components/DocumentosPro";
+import { api } from "../api";
+import { BotoesArquivo, CamposDocumentos, COR_STATUS, ICONE_STATUS, ListaEnvios, dataHora, descricaoArquivo } from "../components/DocumentosPro";
 import { Indicador } from "../components/Graficos";
 import { Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, useDados } from "../components/ui";
 import { useApp } from "../contexto";
@@ -105,7 +105,7 @@ export function FormEnvioDocumentos({ inicial = {}, aoFechar, aoEnviar }) {
 
       {registroId && (
         <div className="docs-envio">
-          <p className="suave pequeno">Anexe um arquivo por documento (PDF, imagem, Word, Excel ou ZIP, até 25 MB). O que não for desta atividade, marque como “não se aplica”.</p>
+          <p className="suave pequeno">Anexe um arquivo por documento (PDF, imagem, Word, Excel ou ZIP, até 25 MB). PDF e imagem podem ser conferidos sem baixar. O que não for desta atividade, marque como “não se aplica”.</p>
           <CamposDocumentos situacoes={registro?.documentos} arquivos={arquivos} setArquivos={setArquivos} na={na} setNa={setNa} />
           <Campo rotulo="Observação para o coordenador">
             <textarea rows={2} value={observacao} maxLength={2000} placeholder="Revisão, quem assinou, o que mudou…" onChange={(e) => setObservacao(e.target.value)} />
@@ -195,7 +195,7 @@ function NovosPro({ novos, aoMudar }) {
               <span className="forte">{r.ativo} · {dataBR(r.data)} · {r.contratada}</span>
               <p className="pre">{r.atividade}</p>
               <span className="suave pequeno">Enviado por {r.enviado_por} em {dataHora(r.enviado_em)}{r.coordenador && ` · coordenador ${r.coordenador}`}</span>
-              <ListaEnvios envios={r.envios} rota="/pro-documentos" acao={(d) => d.pode_avaliar && <Avaliar doc={d} aoAvaliar={aoMudar} />} />
+              <ListaEnvios envios={r.envios} rota="/pro-documentos" acao={(d, fechar) => d.pode_avaliar && <Avaliar doc={d} aoAvaliar={() => { fechar?.(); aoMudar(); }} />} />
               {r.pode_decidir && <DecidirNovo r={r} aoDecidir={aoMudar} />}
             </div>
           </li>
@@ -235,7 +235,6 @@ export default function DocumentosPRO({ aoMudar }) {
       avisar(e.message, "erro");
     }
   }
-  const abrirArquivo = (d) => baixar(`/pro-documentos/${d.id}/arquivo`, {}, d.arquivo_nome).catch((e) => avisar(e.message, "erro"));
 
   return (
     <>
@@ -289,7 +288,8 @@ export default function DocumentosPRO({ aoMudar }) {
                       {d.avaliado_por && <div className="suave pequeno">{d.avaliado_por} · {dataHora(d.avaliado_em)}</div>}
                     </td>
                     <td className="nowrap acoes-linha" onClick={(e) => e.stopPropagation()}>
-                      {!d.nao_aplicavel && <button className="botao botao-pequeno" onClick={() => abrirArquivo(d)}>⬇ Abrir</button>}
+                      <BotoesArquivo doc={d} rota="/pro-documentos"
+                        avaliar={(x, fechar) => x.pode_avaliar && <Avaliar doc={x} aoAvaliar={() => { fechar(); recarregar(); }} />} />
                       {(pode.admin || (d.status === "AGUARDANDO" && d.enviado_por === usuario.nome)) && (
                         <button className="botao botao-pequeno botao-perigo" onClick={() => excluir(d)} title="Excluir">×</button>
                       )}

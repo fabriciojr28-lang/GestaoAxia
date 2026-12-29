@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { api, token } from "../api";
 import { useApp } from "../contexto";
@@ -163,8 +163,24 @@ export default function Layout() {
     api("/programacao", { params: { aguardando: true } }).then((l) => setAConfirmar(l.length)).catch(() => {});
   }, [pode.coordenador, local.pathname]);
 
+  // técnico: o que chegou nas obras dele e ainda não foi visto (avisos no menu e nas abas da Minha obra)
+  const [novidades, setNovidades] = useState({ itens: [] });
+  const buscarNovidades = useCallback(() => {
+    if (!pode.tecnico || document.visibilityState !== "visible") return;
+    api("/minha-obra/novidades").then(setNovidades).catch(() => {});
+  }, [pode.tecnico]);
+  useEffect(() => {
+    if (!pode.tecnico) return undefined;
+    buscarNovidades();
+    const relogio = setInterval(buscarNovidades, 60000);
+    document.addEventListener("visibilitychange", buscarNovidades); // voltou para a aba do navegador
+    return () => { clearInterval(relogio); document.removeEventListener("visibilitychange", buscarNovidades); };
+  }, [pode.tecnico, buscarNovidades]);
+  const qtdNovidades = novidades.itens.reduce((s, i) => s + i.qtd, 0);
+
   const secoes = pode.tecnico
-    ? [{ titulo: "Minha área", itens: [{ para: "/", rotulo: "Minha obra", icone: "cadastros", fim: true }] }]
+    ? [{ titulo: "Minha área", itens: [{ para: "/", rotulo: "Minha obra", icone: "cadastros", fim: true,
+        contador: qtdNovidades, aviso: "Novidades que você ainda não viu" }] }]
     : pode.equipe
     ? [{ titulo: "Minha área", itens: [
         { para: "/movimentacoes", rotulo: "Movimentações", icone: "movimentacoes" },
@@ -234,7 +250,7 @@ export default function Layout() {
                 <NavLink key={i.para} to={i.para} end={i.fim} className="nav-item">
                   <Icone nome={i.icone} />
                   <span>{i.rotulo}</span>
-                  {i.contador > 0 && <span className="nav-contador" title="Aguardando confirmação de saída">{i.contador}</span>}
+                  {i.contador > 0 && <span className="nav-contador" title={i.aviso || "Aguardando confirmação de saída"}>{i.contador}</span>}
                 </NavLink>
               ))}
             </div>
@@ -259,7 +275,7 @@ export default function Layout() {
 
       <main className="conteudo" ref={conteudo}>
         {pode.interno && !SEM_ENGENHARIA.includes(local.pathname) && <BarraEngenharia />}
-        <Outlet />
+        <Outlet context={{ novidades, buscarNovidades }} />
       </main>
       <TrocarSenha aberto={senhaAberta || usuario.trocar_senha} obrigatoria={usuario.trocar_senha}
         aoFechar={() => setSenhaAberta(false)} />

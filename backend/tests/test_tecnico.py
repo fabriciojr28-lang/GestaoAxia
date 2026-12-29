@@ -66,6 +66,7 @@ def test_tecnico_nao_entra_em_outras_areas(client, admin):
                  "/api/minha-obra/efetivo", "/api/meus-dados", "/api/alteracoes",
                  "/api/minha-obra/planos/{plano_id}/solicitacao", "/api/solicitacoes-plano/{solicitacao_id}/print",
                  "/api/minha-obra/pro", "/api/minha-obra/pro/contratadas",
+                 "/api/minha-obra/novidades", "/api/minha-obra/novidades/visto",
                  "/api/minha-obra/pro/documentos/{doc_id}/arquivo"}
     testadas = 0
     for caminho, metodos in app.openapi()["paths"].items():   # todas as rotas da API, com os parâmetros trocados por 1

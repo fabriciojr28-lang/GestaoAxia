@@ -76,7 +76,7 @@ function FormProTecnico({ alvo, ativoId, aoFechar, aoEnviar }) {
         )}
       </div>
       <div className="docs-envio">
-        <p className="suave pequeno">Anexe um arquivo por documento (PDF, imagem, Word, Excel, PowerPoint ou ZIP, até 25 MB). O que faltar pode ser enviado depois.</p>
+        <p className="suave pequeno">Anexe um arquivo por documento (PDF, imagem, Word, Excel, PowerPoint ou ZIP, até 25 MB). Prefira PDF ou imagem: o coordenador confere sem baixar. O que faltar pode ser enviado depois.</p>
         <CamposDocumentos situacoes={(novo || registro)?.documentos} arquivos={arquivos} setArquivos={setArquivos} na={na} setNa={setNa} naSoPendente />
       </div>
       <Campo rotulo="Observação para o coordenador">

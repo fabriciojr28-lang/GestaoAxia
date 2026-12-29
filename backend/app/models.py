@@ -827,6 +827,18 @@ class DocumentoPRO(Base):
     avaliado_por: Mapped[Usuario | None] = relationship(foreign_keys=[avaliado_por_id])
 
 
+class NovidadeVista(Base):
+    """Até quando o técnico já viu cada aba da Minha obra, por ativo (ver novidades.py)."""
+
+    __tablename__ = "novidades_vistas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), index=True)
+    ativo_id: Mapped[int] = mapped_column(ForeignKey("ativos.id", ondelete="CASCADE"), index=True)
+    aba: Mapped[str] = mapped_column(String(20))
+    visto_ate: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Programacao(Auditoria, Base):
     """Programação antecipada de um técnico (onde estará, folga, férias...), alimentada pelo coordenador.
     Períodos de um mesmo técnico não se sobrepõem: programar um período substitui o que havia nesses dias."""

@@ -1,6 +1,7 @@
-import { baixar } from "../api";
+import { useEffect, useState } from "react";
+import { baixar, urlDoArquivo } from "../api";
 import { useApp } from "../contexto";
-import { Etiqueta, avisar } from "./ui";
+import { Carregando, Erro, Etiqueta, Modal, avisar } from "./ui";
 
 /** Peças comuns ao envio e à avaliação dos documentos do PRO (técnico, coordenador e equipe interna). */
 
@@ -12,6 +13,56 @@ const COR_DOC = { OK: "verde", PENDENTE: "vermelha", A_VALIDAR: "amarela", NA: "
 export const tamanho = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 export const dataHora = (v) => (v ? new Date(v).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "");
 export const descricaoArquivo = (d) => (d.nao_aplicavel ? "pedido de “não se aplica”" : `${d.arquivo_nome} · ${tamanho(d.tamanho)}`);
+
+const TIPO_PREVIA = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" };
+const tipoDaPrevia = (d) => (d.nao_aplicavel ? null : TIPO_PREVIA[d.arquivo_nome.split(".").pop().toLowerCase()]);
+
+/** Janela que mostra o PDF ou a imagem sem baixar. children: o que fazer com ele (ex.: aprovar/reprovar). */
+export function VisualizarDocumento({ doc, rota, aoFechar, children }) {
+  const [url, setUrl] = useState("");
+  const [erro, setErro] = useState("");
+  const tipo = tipoDaPrevia(doc);
+  useEffect(() => {
+    let local = "";
+    let fechado = false;
+    urlDoArquivo(`${rota}/${doc.id}/arquivo`, tipo)
+      .then((u) => { if (fechado) URL.revokeObjectURL(u); else { local = u; setUrl(u); } })
+      .catch((e) => !fechado && setErro(e.message));
+    return () => { fechado = true; if (local) URL.revokeObjectURL(local); };
+  }, [doc.id, rota, tipo]);
+  return (
+    <Modal titulo={`${doc.documento} · ${doc.ativo}`} aberto aoFechar={aoFechar} largura={1100} rodape={children}>
+      <div className="previa-topo">
+        <span className="suave pequeno">{descricaoArquivo(doc)} · {doc.atividade.slice(0, 120)}</span>
+        {url && <a className="botao botao-pequeno" href={url} target="_blank" rel="noreferrer">Abrir em outra aba</a>}
+      </div>
+      <Erro>{erro}</Erro>
+      {!url && !erro && <Carregando />}
+      {url && (tipo === "application/pdf"
+        ? <iframe className="previa-pdf" src={url} title={`Documento ${doc.arquivo_nome}`} />
+        : <img className="print-grande" src={url} alt={`${doc.documento}: ${doc.arquivo_nome}`} />)}
+    </Modal>
+  );
+}
+
+/** Visualizar (PDF e imagem) e baixar. avaliar(doc, fechar) desenha a avaliação dentro da janela. */
+export function BotoesArquivo({ doc, rota, avaliar }) {
+  const [vendo, setVendo] = useState(false);
+  if (doc.nao_aplicavel) return null;
+  const baixarArquivo = () => baixar(`${rota}/${doc.id}/arquivo`, {}, doc.arquivo_nome).catch((e) => avisar(e.message, "erro"));
+  return (
+    <span className="botoes-arquivo">
+      {tipoDaPrevia(doc) && <button type="button" className="botao botao-pequeno" onClick={() => setVendo(true)}>👁 Visualizar</button>}
+      <button type="button" className="botao botao-pequeno" onClick={baixarArquivo}
+        title={tipoDaPrevia(doc) ? "" : "Este tipo de arquivo não abre no navegador"}>⬇ Baixar</button>
+      {vendo && (
+        <VisualizarDocumento doc={doc} rota={rota} aoFechar={() => setVendo(false)}>
+          {avaliar?.(doc, () => setVendo(false))}
+        </VisualizarDocumento>
+      )}
+    </span>
+  );
+}
 
 /** Um arquivo por documento do PRO, ou "não se aplica". naSoPendente: só o que está pendente pode virar N/A. */
 export function CamposDocumentos({ situacoes, arquivos, setArquivos, na, setNa, naSoPendente = false }) {
@@ -36,9 +87,9 @@ export function CamposDocumentos({ situacoes, arquivos, setArquivos, na, setNa, 
   });
 }
 
-/** O que já foi enviado, com a avaliação do coordenador. "rota" é de onde o arquivo é baixado; "acao" desenha extras. */
+/** O que já foi enviado, com a avaliação do coordenador. "rota" é de onde o arquivo é baixado; "acao(d, fechar)" desenha a
+ *  avaliação, na lista e dentro da janela de visualização. */
 export function ListaEnvios({ envios, rota, acao }) {
-  const abrir = (d) => baixar(`${rota}/${d.id}/arquivo`, {}, d.arquivo_nome).catch((e) => avisar(e.message, "erro"));
   return (
     <ul className="envios-pro">
       {envios.map((d) => (
@@ -46,7 +97,7 @@ export function ListaEnvios({ envios, rota, acao }) {
           <div className="envios-pro-linha">
             <Etiqueta tipo={COR_STATUS[d.status]}>{ICONE_STATUS[d.status]} {d.status_rotulo}</Etiqueta>
             <span className="envios-pro-nome"><strong>{d.documento}</strong> <span className="suave">{descricaoArquivo(d)}</span></span>
-            {!d.nao_aplicavel && <button type="button" className="botao botao-pequeno" onClick={() => abrir(d)}>⬇ Abrir</button>}
+            <BotoesArquivo doc={d} rota={rota} avaliar={acao} />
           </div>
           <div className="suave pequeno">
             Enviado por {d.enviado_por || "—"} em {dataHora(d.enviado_em)}

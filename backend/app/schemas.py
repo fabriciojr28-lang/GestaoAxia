@@ -1,5 +1,6 @@
 import re
 from datetime import date, datetime, timezone
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -99,6 +100,12 @@ class MeusDadosIn(BaseModel):
         if v and not EMAIL_SIMPLES.match(v):
             raise ValueError("E-mail pessoal inválido")
         return v
+
+
+class NovidadeVistaIn(BaseModel):
+    ativo_id: int
+    aba: Literal["pro", "planos", "pendencias"]
+    ate: datetime
 
 
 class AcessosEmLoteIn(BaseModel):
