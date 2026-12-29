@@ -19,7 +19,8 @@ def listar(
     u=Depends(usuario_atual), db: Session = Depends(get_db),
 ):
     """Equipe interna vê tudo; o coordenador, só o PRO das próprias obras."""
-    consulta = select(m.RegistroPRO).order_by(m.RegistroPRO.data.desc(), m.RegistroPRO.id.desc())
+    consulta = select(m.RegistroPRO).where(m.RegistroPRO.aprovacao == "APROVADO").order_by(
+        m.RegistroPRO.data.desc(), m.RegistroPRO.id.desc())
     if u.eh_coordenador:
         consulta = consulta.where(or_(
             m.RegistroPRO.coordenador_id == u.coordenador_id,
@@ -48,7 +49,7 @@ def _no_lote(u: m.Usuario, reg: m.RegistroPRO | None) -> bool:
 
 def _buscar(db: Session, reg_id: int, u: m.Usuario) -> m.RegistroPRO:
     reg = db.get(m.RegistroPRO, reg_id)
-    if not _no_lote(u, reg):
+    if not _no_lote(u, reg) or reg.aprovacao != "APROVADO":  # PRO novo de técnico: só pela aprovação
         raise HTTPException(404, "Registro não encontrado.")
     return reg
 

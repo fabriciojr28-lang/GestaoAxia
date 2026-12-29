@@ -839,3 +839,11 @@ kbd { font: 600 11px/1 inherit; padding: 2px 5px; border: 1px solid var(--borda-
 .solicitacao-acoes .linha, .solicitacao-recusa .linha { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .solicitacao-recusa { display: flex; flex-direction: column; gap: 6px; min-width: min(100%, 280px); }
 @media (max-width: 640px) { .solicitacao-acoes { align-items: stretch; width: 100%; } .solicitacao-acoes .linha { justify-content: stretch; } .solicitacao-acoes .botao { flex: 1 1 auto; } }
+
+/* documentos do PRO enviados: lista com a avaliação do coordenador */
+.envios-pro, .solicitacoes-plano ul.envios-pro { list-style: none; width: 100%; margin: 0; padding: 0; display: grid; gap: 8px; }
+.envios-pro li, .solicitacoes-plano .envios-pro li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: var(--raio-p); background: var(--superficie); }
+.envios-pro-linha { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.envios-pro-nome { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.decidir-pro { padding-top: 10px; border-top: 1px dashed var(--borda-forte); }
+.solicitacoes-plano + .indicadores { margin-top: 18px; }

@@ -1,22 +1,16 @@
 import { Fragment, useEffect, useState } from "react";
 import { api, baixar } from "../api";
+import { CamposDocumentos, COR_STATUS, ICONE_STATUS, ListaEnvios, dataHora, descricaoArquivo } from "../components/DocumentosPro";
 import { Indicador } from "../components/Graficos";
 import { Busca, Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, confirmar, useDados } from "../components/ui";
 import { useApp } from "../contexto";
 import { dataBR, hojeISO, num } from "../util";
 
-const COR_STATUS = { AGUARDANDO: "amarela", APROVADO: "verde", REPROVADO: "vermelha" };
-const ICONE_STATUS = { AGUARDANDO: "◷", APROVADO: "✓", REPROVADO: "✕" };
 const FILTRO = { AGUARDANDO: "Aguardando avaliação", APROVADO: "Aprovados", REPROVADO: "Reprovados", "": "Todos" };
-const ACEITOS = ".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip";
-const COR_DOC = { OK: "verde", PENDENTE: "vermelha", A_VALIDAR: "amarela", NA: "neutra" };
-
-const tamanho = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
-const dataHora = (v) => (v ? new Date(v).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "");
 
 /** Formulário: ativo, coordenador, data, atividade (existente ou nova) e um arquivo por documento do PRO. */
 export function FormEnvioDocumentos({ inicial = {}, aoFechar, aoEnviar }) {
-  const { opcoes, listas, pode, usuario } = useApp();
+  const { listas, pode, usuario } = useApp();
   const ativos = pode.coordenador ? listas.ativos.filter((a) => a.coordenador_id === usuario.coordenador_id) : listas.ativos;
   const [ativoId, setAtivoId] = useState(inicial.ativo_id ? String(inicial.ativo_id) : "");
   const [coordId, setCoordId] = useState("");
@@ -112,23 +106,7 @@ export function FormEnvioDocumentos({ inicial = {}, aoFechar, aoEnviar }) {
       {registroId && (
         <div className="docs-envio">
           <p className="suave pequeno">Anexe um arquivo por documento (PDF, imagem, Word, Excel ou ZIP, até 25 MB). O que não for desta atividade, marque como “não se aplica”.</p>
-          {Object.entries(opcoes.documentos_pro).map(([campo, rotulo]) => {
-            const atual = registro?.documentos?.[campo];
-            return (
-              <div key={campo} className={`doc-envio${arquivos[campo] ? " com-arquivo" : ""}`}>
-                <div className="doc-envio-nome">
-                  <span className="forte">{rotulo}</span>
-                  {atual && <Etiqueta tipo={COR_DOC[atual]}>{opcoes.situacoes_doc[atual]}</Etiqueta>}
-                </div>
-                <input type="file" accept={ACEITOS} disabled={na[campo]}
-                  onChange={(e) => setArquivos((a) => ({ ...a, [campo]: e.target.files[0] || null }))} />
-                <label className="check pequeno">
-                  <input type="checkbox" checked={Boolean(na[campo])}
-                    onChange={(e) => setNa((n) => ({ ...n, [campo]: e.target.checked }))} /> não se aplica
-                </label>
-              </div>
-            );
-          })}
+          <CamposDocumentos situacoes={registro?.documentos} arquivos={arquivos} setArquivos={setArquivos} na={na} setNa={setNa} />
           <Campo rotulo="Observação para o coordenador">
             <textarea rows={2} value={observacao} maxLength={2000} placeholder="Revisão, quem assinou, o que mudou…" onChange={(e) => setObservacao(e.target.value)} />
           </Campo>
@@ -156,7 +134,7 @@ function Avaliar({ doc, aoAvaliar }) {
     setSalvando(true);
     try {
       const novo = await api(`/pro-documentos/${doc.id}/avaliar`, { method: "POST", body: { aprovado, comentario } });
-      avisar(aprovado ? `${doc.documento} aprovado — já conta no PRO.` : `${doc.documento} reprovado.`);
+      avisar(aprovado ? `${doc.documento} aprovado${doc.aprovacao_pro === "APROVADO" ? " — já conta no PRO" : ""}.` : `${doc.documento} reprovado.`);
       aoAvaliar(novo);
     } catch (e) {
       avisar(e.message, "erro");
@@ -173,6 +151,60 @@ function Avaliar({ doc, aoAvaliar }) {
   );
 }
 
+/** Aprovar (só com todos os documentos avaliados) ou recusar o PRO novo inteiro. */
+function DecidirNovo({ r, aoDecidir }) {
+  const [comentario, setComentario] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  async function decidir(aprovado) {
+    if (!aprovado && comentario.trim().length < 3) {
+      avisar("Escreva o motivo da recusa para o técnico corrigir.", "erro");
+      return;
+    }
+    setSalvando(true);
+    try {
+      await api(`/pro-documentos/novos/${r.id}/decidir`, { method: "POST", body: { aprovado, comentario } });
+      avisar(aprovado ? "PRO aprovado: já está na base geral." : "PRO recusado. O técnico vê o motivo e pode corrigir.");
+      aoDecidir();
+    } catch (e) {
+      avisar(e.message, "erro");
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <div className="avaliar-doc decidir-pro">
+      <input value={comentario} maxLength={2000} placeholder="Comentário sobre o PRO (obrigatório para recusar)" onChange={(e) => setComentario(e.target.value)} />
+      <button type="button" className="botao botao-aprovar" disabled={salvando || r.a_avaliar > 0} onClick={() => decidir(true)}
+        title={r.a_avaliar ? "Avalie todos os documentos antes" : ""}>✓ Aprovar PRO</button>
+      <button type="button" className="botao botao-perigo" disabled={salvando} onClick={() => decidir(false)}>✕ Recusar PRO</button>
+      {r.a_avaliar > 0 && <span className="suave pequeno">Falta avaliar {r.a_avaliar} documento(s) para poder aprovar.</span>}
+    </div>
+  );
+}
+
+function NovosPro({ novos, aoMudar }) {
+  if (!novos.length) return null;
+  return (
+    <div className="cartao cartao-aviso solicitacoes-plano">
+      <h3>Novos PROs enviados pelos técnicos · {novos.length}</h3>
+      <p className="suave">Só entram na base geral depois de aprovados. Avalie cada documento e, por fim, aprove o PRO.</p>
+      <ul>
+        {novos.map((r) => (
+          <li key={r.id}>
+            <div className="solicitacao-texto">
+              <span className="forte">{r.ativo} · {dataBR(r.data)} · {r.contratada}</span>
+              <p className="pre">{r.atividade}</p>
+              <span className="suave pequeno">Enviado por {r.enviado_por} em {dataHora(r.enviado_em)}{r.coordenador && ` · coordenador ${r.coordenador}`}</span>
+              <ListaEnvios envios={r.envios} rota="/pro-documentos" acao={(d) => d.pode_avaliar && <Avaliar doc={d} aoAvaliar={aoMudar} />} />
+              {r.pode_decidir && <DecidirNovo r={r} aoDecidir={aoMudar} />}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Visão "Documentos" da aba PRO: o que foi arquivado, o que espera avaliação e o histórico. */
 export default function DocumentosPRO({ aoMudar }) {
   const { pode, usuario, naEngenharia } = useApp();
@@ -181,6 +213,7 @@ export default function DocumentosPRO({ aoMudar }) {
   const [enviando, setEnviando] = useState(null);
   const [aberto, setAberto] = useState(null);
   const todos = useDados("/pro-documentos");
+  const novos = useDados("/pro-documentos/novos");
   const lista = (todos.dados || []).filter(naEngenharia);
   const termo = busca.trim().toLowerCase();
   const visiveis = lista.filter((d) => (!status || d.status === status)
@@ -191,9 +224,9 @@ export default function DocumentosPRO({ aoMudar }) {
     && (Date.now() - new Date(d.enviado_em)) / 86400000 > 3).length;
   const avaliados = conta("APROVADO") + conta("REPROVADO");
 
-  const recarregar = () => { todos.recarregar(); aoMudar?.(); };
+  const recarregar = () => { todos.recarregar(); novos.recarregar(); aoMudar?.(); };
   async function excluir(d) {
-    if (!confirmar(`Excluir ${d.documento} (${d.arquivo_nome})? O arquivo é apagado do servidor.`)) return;
+    if (!confirmar(`Excluir ${d.documento} (${descricaoArquivo(d)})? O arquivo é apagado do servidor.`)) return;
     try {
       await api(`/pro-documentos/${d.id}`, { method: "DELETE" });
       avisar("Documento excluído.");
@@ -212,6 +245,8 @@ export default function DocumentosPRO({ aoMudar }) {
           <span className="suave">Abra o arquivo, confira e aprove — aprovado, ele já conta como OK no PRO da atividade.</span>
         </div>
       )}
+      <Erro>{novos.erro}</Erro>
+      <NovosPro novos={(novos.dados || []).filter(naEngenharia)} aoMudar={recarregar} />
       <div className="indicadores indicadores-6">
         <Indicador rotulo="Aguardando avaliação" valor={num(conta("AGUARDANDO"))} destaque={conta("AGUARDANDO") ? "amarela" : "verde"}
           detalhe={antigos ? `${antigos} há mais de 3 dias` : "nenhum atrasado"} />
@@ -243,7 +278,7 @@ export default function DocumentosPRO({ aoMudar }) {
               {visiveis.map((d) => (
                 <Fragment key={d.id}>
                   <tr className="linha-clicavel" onClick={() => setAberto(aberto === d.id ? null : d.id)}>
-                    <td className="forte">{d.documento}<div className="suave pequeno">{d.arquivo_nome} · {tamanho(d.tamanho)}</div></td>
+                    <td className="forte">{d.documento}<div className="suave pequeno">{descricaoArquivo(d)}</div>{d.aprovacao_pro !== "APROVADO" && <Etiqueta tipo="roxa">PRO novo</Etiqueta>}</td>
                     <td>{d.ativo}</td>
                     <td className="obs">{d.atividade.slice(0, 80)}<div className="suave pequeno">{d.contratada}</div></td>
                     <td className="nowrap">{dataBR(d.data_documento)}</td>
@@ -254,13 +289,13 @@ export default function DocumentosPRO({ aoMudar }) {
                       {d.avaliado_por && <div className="suave pequeno">{d.avaliado_por} · {dataHora(d.avaliado_em)}</div>}
                     </td>
                     <td className="nowrap acoes-linha" onClick={(e) => e.stopPropagation()}>
-                      <button className="botao botao-pequeno" onClick={() => abrirArquivo(d)}>⬇ Abrir</button>
+                      {!d.nao_aplicavel && <button className="botao botao-pequeno" onClick={() => abrirArquivo(d)}>⬇ Abrir</button>}
                       {(pode.admin || (d.status === "AGUARDANDO" && d.enviado_por === usuario.nome)) && (
                         <button className="botao botao-pequeno botao-perigo" onClick={() => excluir(d)} title="Excluir">×</button>
                       )}
                     </td>
                   </tr>
-                  {(aberto === d.id || d.pode_avaliar) && (
+                  {(aberto === d.id || (d.pode_avaliar && d.aprovacao_pro === "APROVADO")) && (
                     <tr className="linha-detalhe">
                       <td colSpan={8}>
                         {aberto === d.id && (
@@ -271,8 +306,9 @@ export default function DocumentosPRO({ aoMudar }) {
                             <div><strong>{d.documento} no PRO agora:</strong> {d.situacao_no_registro}</div>
                           </div>
                         )}
-                        {d.pode_avaliar && <Avaliar doc={d} aoAvaliar={() => recarregar()} />}
-                        {d.status === "REPROVADO" && pode.lancar && aberto === d.id && (
+                        {/* os de PRO novo são avaliados no cartão do próprio PRO, acima */}
+                        {d.pode_avaliar && d.aprovacao_pro === "APROVADO" && <Avaliar doc={d} aoAvaliar={() => recarregar()} />}
+                        {d.status === "REPROVADO" && d.aprovacao_pro === "APROVADO" && pode.lancar && aberto === d.id && (
                           <button className="botao botao-pequeno" onClick={() => setEnviando({ ativo_id: d.ativo_id, registro_pro_id: d.registro_pro_id })}>
                             Enviar versão corrigida
                           </button>

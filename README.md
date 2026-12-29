@@ -200,6 +200,12 @@ O técnico SST entra com o próprio e-mail e vê uma única tela, **Minha obra**
   "atualizado no sistema" (a planilha do dia seguinte não desfaz) e a data de conclusão vai para o campo próprio
   `data_conclusao` (a planilha também não mexe nele). Os prints ficam em `prints_plano_acao/`, ao lado do banco
   (volume `/dados`). Enquanto aguarda, o técnico pode corrigir ou cancelar o envio.
+- **PRO novo e documentos do PRO:** na aba PRO, **+ Novo PRO** cadastra a atividade (contratada, data, descrição) com
+  os arquivos; no detalhe de um PRO existente, **Enviar documentos** completa o que está pendente ou manda nova
+  versão. O técnico **não exclui nada**. Tudo vai para o coordenador do ativo (e-mail + pendência + *Evidências PRO ›
+  Documentos*), inclusive o "não se aplica". O **PRO novo fica fora da base geral** (listas, painéis, pendências de
+  documentação e planilha) até o coordenador avaliar cada documento e aprovar o PRO. Recusado, volta com o motivo e
+  o técnico corrige e reenvia. Um documento reprovado não impede aprovar o PRO: ele entra como pendente.
 - **Meus dados:** edita telefones, e-mail pessoal, estado e cidade de origem. Nome, CPF, matrícula, função,
   e-mail corporativo, situação, coordenador e obra só aparecem (vêm do RH/coordenador).
 - **Minhas alterações:** tudo o que ele alterou, com data, hora, antes e depois.

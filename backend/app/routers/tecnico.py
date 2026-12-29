@@ -23,6 +23,8 @@ from ..auditoria import foto, registrar
 from ..schemas import AcessosEmLoteIn, AcessoTecnicoIn, EfetivoIn, MeusDadosIn
 from ..security import gerar_hash, pode_lancar_movimentacao, somente_admin, somente_tecnico, usuario_atual
 
+from . import documentos_pro as docs_pro
+
 router = APIRouter(prefix="/api", tags=["tecnico"])
 
 
@@ -52,6 +54,16 @@ def minha_obra(u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(ge
         m.AgendaCoordenador.ativo_id == a.id, m.AgendaCoordenador.tipo == "VISITA",
         m.AgendaCoordenador.data_fim >= hoje, m.AgendaCoordenador.data_inicio <= hoje + timedelta(days=60),
     ).order_by(m.AgendaCoordenador.data_inicio)).all()
+
+    registros_pro = db.scalars(select(m.RegistroPRO).where(
+        m.RegistroPRO.ativo_id == a.id, m.RegistroPRO.aprovacao == "APROVADO")
+        .order_by(m.RegistroPRO.data.desc()).limit(200)).all()
+    envios_pro: dict[int, list[dict]] = {}
+    for d in db.scalars(docs_pro.consulta_documentos().where(
+            m.DocumentoPRO.registro_pro_id.in_([r.id for r in registros_pro]))):
+        envios_pro.setdefault(d.registro_pro_id, []).append(docs_pro.serializar(d, u))
+    pro_novos = db.scalars(select(m.RegistroPRO).where(
+        m.RegistroPRO.ativo_id == a.id, m.RegistroPRO.aprovacao != "APROVADO").order_by(m.RegistroPRO.id.desc())).all()
 
     return {
         "tecnico": tecnico,
@@ -97,8 +109,10 @@ def minha_obra(u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(ge
             "status_documental": r.status_documental, "documentos_em_aberto": r.documentos_em_aberto,
             "prazo": r.prazo, "prazo_vencido": r.prazo_vencido, "proxima_acao": r.proxima_acao,
             "responsavel_acao": r.responsavel_acao, "aderencia": r.aderencia, "observacao": r.observacao,
-        } for r in db.scalars(select(m.RegistroPRO).where(m.RegistroPRO.ativo_id == a.id)
-                              .order_by(m.RegistroPRO.data.desc()).limit(200))],
+            "envios": envios_pro.get(r.id, []),
+        } for r in registros_pro],
+        # fora da base (e das contas acima) até o coordenador aprovar
+        "pro_novos": [docs_pro.serializar_novo(db, r, u) for r in pro_novos],
     }
 
 
@@ -259,6 +273,51 @@ def ver_print(solicitacao_id: int, u: m.Usuario = Depends(usuario_atual), db: Se
     if not caminho.is_file():
         raise HTTPException(410, "O arquivo do print não está mais no servidor.")
     return FileResponse(caminho, media_type=s.print_tipo or "image/png", filename=s.print_nome or caminho.name)
+
+
+# ---------------------------------------------------------------- PRO: envio pelo técnico (sem exclusão)
+
+@router.get("/minha-obra/pro/contratadas")
+def contratadas_pro(_: m.Usuario = Depends(somente_tecnico), db: Session = Depends(get_db)):
+    return [{"id": c.id, "nome": c.nome} for c in db.scalars(select(m.Contratada).order_by(m.Contratada.nome))]
+
+
+@router.post("/minha-obra/pro", status_code=201)
+async def enviar_pro(
+    tarefas: BackgroundTasks,
+    data_documento: date = Form(...),
+    registro_pro_id: int | None = Form(None),
+    contratada_id: int | None = Form(None),
+    atividade: str = Form("", max_length=4000),
+    observacao: str = Form("", max_length=2000),
+    nao_aplicaveis: str = Form(""),
+    arquivo_apr: UploadFile | None = File(None),
+    arquivo_pex: UploadFile | None = File(None),
+    arquivo_cr: UploadFile | None = File(None),
+    arquivo_lista_forum: UploadFile | None = File(None),
+    arquivo_lista_rpac: UploadFile | None = File(None),
+    arquivo_forum_aprovacao: UploadFile | None = File(None),
+    u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(get_db),
+):
+    """PRO novo da obra do técnico, ou documentos de um PRO que já existe nela. Nada vale sem o coordenador aprovar."""
+    a = obra_do_tecnico(u)
+    if not a:
+        raise HTTPException(409, "Você não está vinculado a nenhuma obra no momento.")
+    if data_documento > date.today():
+        raise HTTPException(422, "A data não pode ser no futuro.")
+    return await docs_pro.arquivar(
+        db, tarefas, u, a, a.coordenador_id, data_documento, registro_pro_id, contratada_id, atividade, observacao,
+        nao_aplicaveis,
+        (arquivo_apr, arquivo_pex, arquivo_cr, arquivo_lista_forum, arquivo_lista_rpac, arquivo_forum_aprovacao))
+
+
+@router.get("/minha-obra/pro/documentos/{doc_id}/arquivo")
+def baixar_documento_pro(doc_id: int, u: m.Usuario = Depends(somente_tecnico), db: Session = Depends(get_db)):
+    a = obra_do_tecnico(u)
+    d = db.get(m.DocumentoPRO, doc_id)
+    if not a or not d or d.registro.ativo_id != a.id:
+        raise HTTPException(404, "Documento não encontrado na sua obra.")
+    return docs_pro.resposta_arquivo(d)
 
 
 # ---------------------------------------------------------------- histórico de alterações

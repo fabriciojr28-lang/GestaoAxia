@@ -95,7 +95,10 @@ export default function Pro() {
   const contratadas = useDados("/pro-documentos/contratadas"); // aberta também ao coordenador
   const [visao, setVisao] = useVisao("pro", "dashboard");
   const aguardando = useDados("/pro-documentos", { status: "AGUARDANDO" });
-  const paraAvaliar = (aguardando.dados || []).filter((d) => d.pode_avaliar).length;
+  const novos = useDados("/pro-documentos/novos"); // PROs dos técnicos à espera de aprovação
+  // o PRO novo com todos os documentos já avaliados ainda espera a decisão final
+  const paraAvaliar = (aguardando.dados || []).filter((d) => d.pode_avaliar).length
+    + (novos.dados || []).filter((r) => r.pode_decidir && !r.a_avaliar).length;
   useEffect(() => { // link do e-mail: /pro?visao=documentos
     if (params.get("visao") === "documentos") setVisao("documentos");
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -131,7 +134,7 @@ export default function Pro() {
       )}
 
       <SeletorVisao visao={visao} aoMudar={setVisao} opcoes={visoes} />
-      {visao === "documentos" ? <DocumentosPRO aoMudar={() => { recarregar(); aguardando.recarregar(); }} /> : (<>
+      {visao === "documentos" ? <DocumentosPRO aoMudar={() => { recarregar(); aguardando.recarregar(); novos.recarregar(); }} /> : (<>
       <div className="filtros">
         <Campo rotulo="Atividade"><input type="search" placeholder="Buscar…" value={filtros.q} onChange={(e) => muda("q")(e.target.value)} /></Campo>
         <Campo rotulo="Ativo"><Selecao valor={filtros.ativo_id} aoMudar={muda("ativo_id")} opcoes={listas.ativos} vazio="Todos" /></Campo>

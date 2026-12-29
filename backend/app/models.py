@@ -157,6 +157,8 @@ STATUS_PENDENCIA = {"ABERTA": "Em aberto", "RESOLVIDA": "Resolvida", "IGNORADA":
 
 SITUACOES_DOC = {"OK": "OK", "PENDENTE": "Pendente", "A_VALIDAR": "A validar", "NA": "N/A"}
 
+APROVACAO_PRO = {"AGUARDANDO": "Aguardando o coordenador", "APROVADO": "Aprovado", "REPROVADO": "Recusado"}
+
 DOCUMENTOS_PRO = {
     "apr": "APR",
     "pex": "PEX",
@@ -410,6 +412,11 @@ class RegistroPRO(Auditoria, Base):
     proxima_acao: Mapped[str] = mapped_column(String(255), default="")
     link_evidencia: Mapped[str] = mapped_column(String(500), default="")
     prazo: Mapped[date | None] = mapped_column(Date)
+    # PRO novo enviado pelo técnico: só entra na base geral (listas, painéis, planilha) depois de APROVADO
+    aprovacao: Mapped[str] = mapped_column(String(12), default="APROVADO")
+    decidido_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
+    decidido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    comentario_decisao: Mapped[str] = mapped_column(Text, default="")
 
     contratada: Mapped[Contratada] = relationship()
     ativo: Mapped[Ativo] = relationship()
@@ -774,6 +781,8 @@ class DocumentoPRO(Base):
     avaliado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
     avaliado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     comentario_avaliacao: Mapped[str] = mapped_column(Text, default="")
+    # pedido do técnico para marcar o documento como "não se aplica" (sem arquivo); aprovado, vira N/A no registro
+    nao_aplicavel: Mapped[bool] = mapped_column(Boolean, default=False)
 
     registro: Mapped[RegistroPRO] = relationship()
     ativo: Mapped[Ativo] = relationship()

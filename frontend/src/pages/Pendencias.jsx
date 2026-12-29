@@ -95,7 +95,7 @@ function fonteDaPendencia(p, pode) {
   if (p.categoria === "COLABORADOR_CADASTRO" && p.colaborador_id) return { tipo: "colaborador", caminho: `/colaboradores/${p.colaborador_id}` };
   if (p.categoria === "PRO_DOCUMENTOS" && p.registro_pro_id && pode.editar) return { tipo: "pro", caminho: `/pro/${p.registro_pro_id}` };
   if (p.categoria === "PRO_DOCUMENTOS" || p.categoria === "PRO_APROVAR")
-    return { tipo: "link", para: "/pro", texto: "Abrir Evidências PRO › Documentos" };
+    return { tipo: "link", para: "/pro?visao=documentos", texto: "Abrir Evidências PRO › Documentos" };
   if (p.categoria === "TRANSFERENCIA") return { tipo: "link", para: "/movimentacoes", texto: "Abrir Movimentações" };
   if (p.categoria === "FOLGA_CONFIRMAR" || p.categoria === "FOLGA_ATUALIZAR")
     return { tipo: "link", para: "/folgas-ferias", texto: "Responder em Folga / Férias" };

@@ -205,10 +205,14 @@ def mesclar_ativos(origem_id: int, destino_id: int, _=Depends(somente_admin), db
 
 def mesclar_ativo(db: Session, origem: m.Ativo, destino: m.Ativo):
     """Passa tudo que aponta para a origem ao destino, completa campos vazios e remove a origem (sem commit)."""
-    db.execute(update(m.Colaborador).where(m.Colaborador.ativo_atual_id == origem.id).values(ativo_atual_id=destino.id))
-    db.execute(update(m.Movimentacao).where(m.Movimentacao.ativo_id == origem.id).values(ativo_id=destino.id))
-    db.execute(update(m.FechamentoMensal).where(m.FechamentoMensal.ativo_id == origem.id).values(ativo_id=destino.id))
-    db.execute(update(m.RegistroPRO).where(m.RegistroPRO.ativo_id == origem.id).values(ativo_id=destino.id))
+    db.flush()
+    # toda coluna que referencia ativos.id: uma esquecida seria apagada (CASCADE) ou ficaria sem ativo (SET NULL)
+    for mapper in m.Base.registry.mappers:
+        for coluna in mapper.local_table.columns:
+            if any(fk.target_fullname == "ativos.id" for fk in coluna.foreign_keys):
+                atributo = mapper.get_property_by_column(coluna).key
+                db.execute(update(mapper.class_).where(getattr(mapper.class_, atributo) == origem.id)
+                           .values({atributo: destino.id}))
     for campo in CAMPOS_ATIVO_MESCLA:
         if getattr(destino, campo) in (None, "") and getattr(origem, campo) not in (None, ""):
             setattr(destino, campo, getattr(origem, campo))

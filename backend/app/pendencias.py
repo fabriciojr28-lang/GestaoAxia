@@ -80,7 +80,7 @@ def _achados(db: Session) -> dict[str, dict]:
             add(f"colaborador-cadastro:{c.id}", "COLABORADOR_CADASTRO", f"{c.nome}: cadastro incompleto",
                 f"Falta: {', '.join(faltando)}.", c.coordenador_id, colaborador_id=c.id, ativo_id=c.ativo_atual_id)
 
-    for p in db.scalars(select(m.RegistroPRO)):
+    for p in db.scalars(select(m.RegistroPRO).where(m.RegistroPRO.aprovacao == "APROVADO")):
         docs = p.documentos_em_aberto
         if docs:
             partes = [f"Documentos em aberto: {', '.join(docs)}.", f"Atividade: {p.atividade[:200]}"]
@@ -93,7 +93,8 @@ def _achados(db: Session) -> dict[str, dict]:
     # documentos enviados pelo sistema aguardando o coordenador aprovar (um aviso por atividade)
     aguardando: dict[int, list[m.DocumentoPRO]] = {}
     for d in db.scalars(select(m.DocumentoPRO).where(m.DocumentoPRO.status == "AGUARDANDO")):
-        aguardando.setdefault(d.registro_pro_id, []).append(d)
+        if d.registro.aprovacao == "APROVADO":  # os de PRO novo vão na pendência do próprio PRO, abaixo
+            aguardando.setdefault(d.registro_pro_id, []).append(d)
     for reg_id, docs in aguardando.items():
         d = docs[0]
         nomes = ", ".join(sorted({m.DOCUMENTOS_PRO.get(x.campo, x.campo) for x in docs}))
@@ -101,6 +102,13 @@ def _achados(db: Session) -> dict[str, dict]:
             f"Aguardando sua avaliação: {nomes}. Atividade: {d.registro.atividade[:200]}. "
             "Abra Evidências PRO › Documentos para ver os arquivos e aprovar ou reprovar.",
             d.coordenador_id, ativo_id=d.ativo_id, registro_pro_id=reg_id)
+
+    # PRO novo enviado pelo técnico da obra: só entra na base depois que o coordenador aprova
+    for p in db.scalars(select(m.RegistroPRO).where(m.RegistroPRO.aprovacao == "AGUARDANDO")):
+        add(f"pro-aprovar:{p.id}", "PRO_APROVAR", f"Aprovar novo PRO {p.ativo.nome} de {_br(p.data)}",
+            f"PRO enviado pelo técnico da obra. Atividade: {p.atividade[:200]}. "
+            "Abra Evidências PRO › Documentos, avalie os documentos e aprove ou recuse o PRO.",
+            p.coordenador_id, ativo_id=p.ativo_id, registro_pro_id=p.id)
 
     # plano de ação atualizado pelo técnico da obra, aguardando o coordenador aprovar
     for sol in db.scalars(select(m.SolicitacaoPlano).where(m.SolicitacaoPlano.situacao == "PENDENTE")):

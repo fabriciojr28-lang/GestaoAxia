@@ -70,7 +70,7 @@ def _comparativo(db: Session, mapa: Mapa, esc: Escopo) -> list[dict]:
         if not esc.ok(p.ativo_id, p.coordenador_id, p.colaborador_id):
             continue
         soma(mapa.de(p.ativo_id, p.coordenador_id, p.colaborador_id), "pendencias_abertas")
-    for r in db.scalars(select(m.RegistroPRO)):
+    for r in db.scalars(select(m.RegistroPRO).where(m.RegistroPRO.aprovacao == "APROVADO")):
         if not esc.ok(r.ativo_id, r.coordenador_id):
             continue
         t = mapa.de(r.ativo_id, r.coordenador_id)
@@ -131,7 +131,7 @@ def painel(mes: date | None = None, engenharia: str | None = None, u=Depends(int
         if x.tipo in fora_hoje and x.data_inicio <= hoje <= (x.data_fim or x.data_inicio):
             fora_hoje[x.tipo].add(x.colaborador_id)
 
-    pro = [r for r in db.scalars(select(m.RegistroPRO)).all()
+    pro = [r for r in db.scalars(select(m.RegistroPRO).where(m.RegistroPRO.aprovacao == "APROVADO")).all()
            if ok(mapa.de(r.ativo_id, r.coordenador_id), r.ativo_id, r.coordenador_id)]
     status_pro = Counter(r.status_documental for r in pro)
     docs_em_aberto = Counter()

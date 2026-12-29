@@ -64,7 +64,9 @@ def test_tecnico_nao_entra_em_outras_areas(client, admin):
     t = entrar(client, "joao@teste.com", "senha-tec-123")
     liberadas = {"/api/opcoes", "/api/minha-obra", "/api/auth/eu", "/api/saude", "/config.js", "/api/openapi.json",
                  "/api/minha-obra/efetivo", "/api/meus-dados", "/api/alteracoes",
-                 "/api/minha-obra/planos/{plano_id}/solicitacao", "/api/solicitacoes-plano/{solicitacao_id}/print"}
+                 "/api/minha-obra/planos/{plano_id}/solicitacao", "/api/solicitacoes-plano/{solicitacao_id}/print",
+                 "/api/minha-obra/pro", "/api/minha-obra/pro/contratadas",
+                 "/api/minha-obra/pro/documentos/{doc_id}/arquivo"}
     testadas = 0
     for caminho, metodos in app.openapi()["paths"].items():   # todas as rotas da API, com os parâmetros trocados por 1
         if caminho in liberadas or caminho.startswith("/api/auth/"):   # login, eu e troca da própria senha

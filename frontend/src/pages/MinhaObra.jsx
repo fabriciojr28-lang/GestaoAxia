@@ -4,6 +4,7 @@ import { Campo, Carregando, Erro, Etiqueta, Modal, Selecao, Vazio, avisar, useDa
 import { Barras, Indicador, SeletorVisao, contar, useVisao } from "../components/Graficos";
 import { useApp } from "../contexto";
 import { AtualizarPlano } from "../components/PlanoTecnico";
+import { EnviosTecnico, ModalProTecnico, ProNovosTecnico } from "../components/ProTecnico";
 import { dataBR, hojeISO, num, pct } from "../util";
 
 const COR_OBRA = { EM_ANDAMENTO: "verde", RETIRADA_PENDENCIA: "amarela", PARALISADA: "vermelha", A_INICIAR: "azul", FINALIZADO: "neutra" };
@@ -398,7 +399,8 @@ function AbaPlanos({ planos, aoMudar }) {
 
 const PRO_VAZIO = { status: "", documento: "", contratada: "", busca: "" };
 
-function AbaPro({ registros, opcoes }) {
+function AbaPro({ registros, novos, opcoes, aoMudar }) {
+  const [enviando, setEnviando] = useState(null); // o que o formulário de envio está tratando
   const [visao, setVisao] = useVisao("tecnico_pro", "dashboard");
   const [f, setF] = useState(PRO_VAZIO);
   const [aberta, setAberta] = useState(null);
@@ -419,9 +421,21 @@ function AbaPro({ registros, opcoes }) {
   const docs = Object.values(opcoes.documentos_pro || {});
   const temFiltro = f.status || f.documento || f.contratada;
 
-  if (!registros.length) return <Vazio>Nenhum registro de PRO nesta obra.</Vazio>;
+  const topo = (
+    <>
+      <div className="obra-barra-ferramentas">
+        <button type="button" className="botao botao-primario" onClick={() => setEnviando({})}>+ Novo PRO</button>
+        <span className="suave pequeno">Para completar um PRO que já existe, abra-o na lista e use “Enviar documentos”.</span>
+      </div>
+      <ProNovosTecnico novos={novos} aoAbrir={setEnviando} />
+      <ModalProTecnico alvo={enviando} aoFechar={() => setEnviando(null)} aoEnviar={() => { setEnviando(null); aoMudar(); }} />
+    </>
+  );
+
+  if (!registros.length) return <>{topo}<Vazio>Nenhum registro de PRO aprovado nesta obra.</Vazio></>;
   return (
     <>
+      {topo}
       <div className="indicadores indicadores-6">
         <Indicador rotulo="Registros de PRO" valor={num(registros.length)} detalhe={`${contratadas.length} contratada(s)`} />
         <Indicador rotulo="Completos" valor={num(st("Completo"))} destaque="verde"
@@ -507,6 +521,10 @@ function AbaPro({ registros, opcoes }) {
                               ["Em aberto", r.documentos_em_aberto.join(", ")]]
                               .filter(([, v]) => v).map(([k, v]) => <div key={k}><strong>{k}:</strong> {v}</div>)}
                           </div>
+                        </div>
+                        <div className="plano-tecnico">
+                          {r.envios.length > 0 && <EnviosTecnico envios={r.envios} />}
+                          <button type="button" className="botao botao-primario" onClick={() => setEnviando({ registro: r })}>Enviar documentos</button>
                         </div>
                       </td>
                     </tr>
@@ -750,7 +768,7 @@ export default function MinhaObra() {
       </nav>
       {abaAtual === "ativo" && a && <AbaAtivo dados={dados} opcoes={opcoes} aoMudar={mudou} irPara={irPara} />}
       {abaAtual === "planos" && <AbaPlanos planos={dados.planos} aoMudar={mudou} />}
-      {abaAtual === "pro" && <AbaPro registros={pro} opcoes={opcoes} />}
+      {abaAtual === "pro" && <AbaPro registros={pro} novos={dados.pro_novos || []} opcoes={opcoes} aoMudar={mudou} />}
       {abaAtual === "pendencias" && <AbaPendencias pendencias={pendencias} resolvidas={dados.pendencias_resolvidas_90d || 0} />}
       {abaAtual === "dados" && <MeusDados opcoes={opcoes} aoMudar={mudou} />}
       {abaAtual === "historico" && <Historico versao={versao} />}

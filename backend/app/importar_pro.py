@@ -69,7 +69,9 @@ def sincronizar(db: Session, arquivo: Path) -> list[str]:
     ativos_antes, contratadas_antes = len({id(v) for v in r.ativos.values()}), len(r.contratadas)
 
     existentes: dict[tuple, list[m.RegistroPRO]] = {}
-    todos = list(db.scalars(select(m.RegistroPRO).order_by(m.RegistroPRO.id)))
+    # PRO de técnico ainda não aprovado está fora da base: a planilha não casa com ele nem o altera
+    todos = list(db.scalars(select(m.RegistroPRO).where(m.RegistroPRO.aprovacao == "APROVADO")
+                            .order_by(m.RegistroPRO.id)))
     for p in todos:
         existentes.setdefault(_chave(p.ativo_id, p.data, p.atividade, p.contratada_id), []).append(p)
 
@@ -151,8 +153,9 @@ def sincronizar(db: Session, arquivo: Path) -> list[str]:
     db.flush()
 
     pend = atualizar_pendencias(db)
-    abertos = sum(1 for p in db.scalars(select(m.RegistroPRO)) if p.documentos_em_aberto)
-    total = db.query(m.RegistroPRO).count()
+    na_base = db.scalars(select(m.RegistroPRO).where(m.RegistroPRO.aprovacao == "APROVADO")).all()
+    abertos = sum(1 for p in na_base if p.documentos_em_aberto)
+    total = len(na_base)
     resumo = [
         f"Linhas na planilha: {len(linhas)}",
         f"Registros novos: {n_novos}",
